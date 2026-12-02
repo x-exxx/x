@@ -1,0 +1,2252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#073b2b">
+<title>BLACKJACK</title>
+
+<style>
+:root {
+  --green:#073b2b;
+  --felt:#0b5039;
+  --dark:#05291f;
+  --gold:#c9a45b;
+  --gold-light:#e8cf91;
+  --cream:#f7f1e5;
+  --red:#b72c32;
+}
+
+* {
+  box-sizing:border-box;
+}
+
+html,body {
+  margin:0;
+  min-height:100%;
+  width:100%;
+  font-family:Georgia,"Times New Roman",serif;
+  background:var(--green);
+  color:var(--gold-light);
+}
+
+body {
+  min-height:100vh;
+  min-height:100svh;
+  background:radial-gradient(ellipse at center,var(--felt),var(--green) 75%);
+  overflow-x:hidden;
+}
+
+button {
+  cursor:pointer;
+  color:var(--gold-light);
+  border:1px solid var(--gold);
+  background:#062d23;
+  border-radius:5px;
+  padding:10px 16px;
+  letter-spacing:.08em;
+  font-size:12px;
+  font-weight:bold;
+  transition:background .18s,border-color .18s,transform .18s;
+  font-family:inherit;
+  touch-action:manipulation;
+}
+
+button:hover:not(:disabled) {
+  background:#15523d;
+  border-color:var(--gold-light);
+}
+
+button:active:not(:disabled) {
+  transform:scale(.97);
+}
+
+button:disabled {
+  opacity:.3;
+  cursor:not-allowed;
+}
+
+button:focus-visible {
+  outline:2px solid var(--gold-light);
+  outline-offset:3px;
+}
+
+#game {
+  width:100%;
+  min-height:100vh;
+  min-height:100svh;
+  padding:12px clamp(10px,2vw,28px) 18px;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  max-width:1600px;
+  margin:auto;
+}
+
+header {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  position:relative;
+  min-height:44px;
+  border-bottom:1px solid #c9a45b55;
+  padding-bottom:8px;
+}
+
+.brand {
+  font-size:clamp(20px,3vw,30px);
+  letter-spacing:.22em;
+  text-transform:uppercase;
+  color:var(--gold-light);
+  text-shadow:0 2px 8px #0008;
+}
+
+.rules-button {
+  position:absolute;
+  right:0;
+  top:0;
+}
+
+.table {
+  border:2px solid var(--gold);
+  border-radius:48% / 15%;
+  box-shadow:
+    inset 0 0 0 5px #c9a45b20,
+    inset 0 0 45px #001c14aa,
+    0 8px 30px #0005;
+  background:radial-gradient(
+    ellipse at center,
+    #126044 0%,
+    #0a4934 58%,
+    #073525 100%
+  );
+  flex:1;
+  min-height:390px;
+  padding:18px clamp(8px,3vw,40px);
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  position:relative;
+  overflow:hidden;
+}
+
+.table:before {
+  content:"";
+  position:absolute;
+  inset:10px;
+  border:1px solid #c9a45b35;
+  border-radius:48% / 15%;
+  pointer-events:none;
+}
+
+.seat {
+  position:relative;
+  z-index:1;
+  text-align:center;
+}
+
+.seat-label {
+  color:var(--gold);
+  font-size:12px;
+  letter-spacing:.24em;
+  margin:2px 0 8px;
+  text-transform:uppercase;
+}
+
+.score {
+  min-height:21px;
+  font-size:15px;
+  color:var(--gold-light);
+  margin:6px 0;
+}
+
+.cards {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  min-height:clamp(92px,17vh,145px);
+  gap:clamp(3px,.7vw,10px);
+  flex-wrap:wrap;
+}
+
+.card {
+  width:clamp(48px,7vw,78px);
+  aspect-ratio:.70;
+  border-radius:7px;
+  background:#faf8f1;
+  color:#171717;
+  border:1px solid #d5c9ad;
+  box-shadow:0 4px 9px #00150f88;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  padding:4px 5px;
+  position:relative;
+  animation:deal .32s ease-out both;
+  flex-shrink:0;
+}
+
+.card .corner {
+  font-family:Arial,sans-serif;
+  font-size:clamp(12px,2vw,18px);
+  font-weight:bold;
+  line-height:1;
+}
+
+.card .corner small {
+  display:block;
+  font-size:1em;
+}
+
+.card .center {
+  font-size:clamp(23px,4vw,36px);
+  text-align:center;
+  line-height:1;
+}
+
+.card.red {
+  color:var(--red);
+}
+
+.card.back {
+  background:repeating-linear-gradient(
+    45deg,
+    #0b3c2c,
+    #0b3c2c 5px,
+    #174d39 5px,
+    #174d39 10px
+  );
+  border:3px double var(--gold);
+  box-shadow:
+    inset 0 0 0 3px #c9a45b44,
+    0 4px 9px #00150f88;
+}
+
+.card.back:after {
+  content:"✦";
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  color:var(--gold);
+  font-size:27px;
+  text-shadow:0 0 10px #d8b66c88;
+}
+
+@keyframes deal {
+  from {
+    opacity:0;
+    transform:translateY(-15px) rotate(-5deg) scale(.8);
+  }
+  to {
+    opacity:1;
+    transform:translateY(0) rotate(0) scale(1);
+  }
+}
+
+.hands-area {
+  display:flex;
+  justify-content:center;
+  align-items:flex-start;
+  flex-wrap:wrap;
+  gap:12px;
+}
+
+.player-hand {
+  border:1px solid transparent;
+  border-radius:10px;
+  padding:5px 8px;
+  min-width:110px;
+  transition:border-color .2s,background .2s;
+}
+
+.player-hand.active {
+  border-color:var(--gold);
+  background:#c9a45b12;
+  box-shadow:0 0 15px #c9a45b20;
+}
+
+.hand-info {
+  font-size:11px;
+  color:var(--gold-light);
+  margin:5px 0;
+}
+
+.hand-info strong {
+  color:var(--gold);
+  letter-spacing:.08em;
+}
+
+.hand-result {
+  font-size:11px;
+  min-height:15px;
+  color:var(--gold-light);
+}
+
+.message {
+  min-height:30px;
+  text-align:center;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  color:var(--gold-light);
+  font-size:clamp(15px,2vw,20px);
+  letter-spacing:.1em;
+  font-weight:bold;
+  text-shadow:0 2px 6px #0008;
+}
+
+.message.win {
+  color:#f2d78e;
+}
+
+.message.loss {
+  color:#e8a09a;
+}
+
+.controls {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+  align-items:stretch;
+}
+
+.panel {
+  border:1px solid #c9a45b88;
+  border-radius:8px;
+  padding:12px;
+  background:#042c2188;
+}
+
+.panel-title {
+  color:var(--gold);
+  font-size:11px;
+  letter-spacing:.2em;
+  margin-bottom:9px;
+}
+
+.stats {
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
+}
+
+.stat {
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+
+.stat span {
+  font-size:10px;
+  letter-spacing:.13em;
+  color:#d4bd85;
+}
+
+.stat strong {
+  font-size:clamp(17px,2.4vw,23px);
+  color:var(--gold-light);
+}
+
+.chips {
+  display:flex;
+  flex-wrap:wrap;
+  gap:7px;
+}
+
+.chip {
+  flex:1;
+  min-width:44px;
+  padding:9px 5px;
+}
+
+.chip.selected {
+  background:#92723b;
+  color:#fff0c8;
+  box-shadow:0 0 0 1px var(--gold-light);
+}
+
+.action-buttons {
+  display:flex;
+  flex-wrap:wrap;
+  gap:7px;
+  margin-top:12px;
+}
+
+.action-buttons button {
+  flex:1;
+  min-width:90px;
+}
+
+.action-buttons .primary {
+  background:#8c6b34;
+  color:#fff0c8;
+}
+
+.bottom-line {
+  text-align:center;
+  color:#bba574;
+  font-size:10px;
+  letter-spacing:.12em;
+  padding-top:2px;
+}
+
+.modal {
+  display:none;
+  position:fixed;
+  inset:0;
+  background:#000b;
+  z-index:20;
+  align-items:center;
+  justify-content:center;
+  padding:15px;
+}
+
+.modal.open {
+  display:flex;
+}
+
+.modal-content {
+  width:min(600px,100%);
+  max-height:85vh;
+  max-height:85svh;
+  overflow:auto;
+  border:1px solid var(--gold);
+  border-radius:10px;
+  background:#073729;
+  padding:22px;
+  color:#f1e5c6;
+  box-shadow:0 12px 50px #0009;
+}
+
+.modal-content h2 {
+  text-align:center;
+  color:var(--gold-light);
+  letter-spacing:.15em;
+}
+
+.modal-content h3 {
+  color:var(--gold);
+  font-size:15px;
+  margin-bottom:4px;
+}
+
+.modal-content p,
+.modal-content li {
+  font-size:14px;
+  line-height:1.55;
+}
+
+.modal-content ul {
+  padding-left:20px;
+}
+
+.modal-close {
+  display:block;
+  margin:18px auto 0;
+  min-width:120px;
+}
+
+@media (min-width:850px) {
+  #game {
+    padding-top:16px;
+  }
+
+  .table {
+    min-height:440px;
+  }
+
+  .controls {
+    grid-template-columns:1fr 1fr;
+  }
+}
+
+@media (max-width:600px) {
+  #game {
+    padding:8px;
+    gap:7px;
+  }
+
+  header {
+    min-height:38px;
+  }
+
+  .brand {
+    font-size:19px;
+    letter-spacing:.14em;
+  }
+
+  button {
+    padding:9px 10px;
+    font-size:11px;
+  }
+
+  .table {
+    min-height:350px;
+    border-radius:30px;
+    padding:12px 5px;
+  }
+
+  .table:before {
+    border-radius:25px;
+  }
+
+  .cards {
+    min-height:clamp(80px,13vh,110px);
+  }
+
+  .card {
+    width:clamp(43px,12vw,61px);
+    padding:3px;
+  }
+
+  .card .center {
+    font-size:25px;
+  }
+
+  .controls {
+    grid-template-columns:1fr;
+  }
+
+  .panel {
+    padding:10px;
+  }
+
+  .action-buttons {
+    margin-top:9px;
+  }
+
+  .player-hand {
+    min-width:90px;
+    padding:3px;
+  }
+
+  .seat-label {
+    margin:2px 0 4px;
+  }
+}
+
+@media (max-height:650px) and (orientation:landscape) {
+  #game {
+    gap:5px;
+    padding:5px 12px;
+  }
+
+  header {
+    min-height:30px;
+    padding-bottom:4px;
+  }
+
+  .brand {
+    font-size:18px;
+  }
+
+  .table {
+    min-height:230px;
+    padding:6px 20px;
+  }
+
+  .cards {
+    min-height:75px;
+  }
+
+  .card {
+    width:48px;
+  }
+
+  .seat-label {
+    margin:0 0 3px;
+  }
+
+  .score {
+    margin:2px;
+  }
+
+  .controls {
+    grid-template-columns:1fr 1fr;
+    gap:5px;
+  }
+
+  .panel {
+    padding:6px;
+  }
+
+  .panel-title {
+    margin-bottom:4px;
+  }
+
+  .action-buttons {
+    margin-top:5px;
+  }
+
+  .action-buttons button,
+  .chip {
+    padding:6px;
+  }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration:.01ms !important;
+    transition-duration:.01ms !important;
+  }
+}
+</style>
+</head>
+
+<body>
+<div id="game">
+
+  <header>
+    <div class="brand">♠ Blackjack ♣</div>
+    <button class="rules-button" id="rulesBtn">RULES</button>
+  </header>
+
+  <main class="table">
+
+    <section class="seat">
+      <div class="seat-label">DEALER</div>
+      <div class="cards" id="dealerCards"></div>
+      <div class="score" id="dealerScore"></div>
+    </section>
+
+    <div class="message" id="message" aria-live="polite">
+      PLACE YOUR BET
+    </div>
+
+    <section class="seat">
+      <div class="seat-label">PLAYER</div>
+      <div class="hands-area" id="playerHands"></div>
+    </section>
+
+  </main>
+
+  <section class="controls">
+
+    <div class="panel">
+      <div class="panel-title">CASINO BANK</div>
+
+      <div class="stats">
+        <div class="stat">
+          <span>BALANCE</span>
+          <strong id="balance">10,000</strong>
+        </div>
+
+        <div class="stat">
+          <span>BET</span>
+          <strong id="betDisplay">100</strong>
+        </div>
+
+        <div class="stat">
+          <span>TOTAL</span>
+          <strong id="totalBet">0</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">SELECT YOUR BET</div>
+
+      <div class="chips" id="chips">
+        <button class="chip selected" data-bet="100">100</button>
+        <button class="chip" data-bet="250">250</button>
+        <button class="chip" data-bet="500">500</button>
+        <button class="chip" data-bet="1000">1000</button>
+        <button class="chip" data-bet="2000">2000</button>
+      </div>
+    </div>
+
+  </section>
+
+  <section class="panel">
+    <div class="action-buttons" id="actionButtons">
+
+      <button class="primary" id="dealBtn">DEAL</button>
+      <button id="hitBtn" disabled>HIT</button>
+      <button id="standBtn" disabled>STAND</button>
+      <button id="doubleBtn" disabled>DOUBLE DOWN</button>
+      <button id="splitBtn" disabled>SPLIT</button>
+      <button id="surrenderBtn" disabled>SURRENDER</button>
+      <button id="newBtn" disabled>NEW HAND</button>
+
+      <button id="restartBtn" style="display:none">
+        RESTART GAME
+      </button>
+
+    </div>
+  </section>
+
+</div>
+
+<!-- HUNGARIAN RULES WINDOW -->
+
+<div class="modal" id="rulesModal">
+
+  <div class="modal-content" role="dialog"
+       aria-modal="true" aria-labelledby="rulesTitle">
+
+    <h2 id="rulesTitle">BLACKJACK RULES</h2>
+
+    <h3>A játék célja</h3>
+    <p>
+      A cél, hogy a játékos lapjainak összértéke közelebb legyen
+      a 21-hez, mint az osztóé, anélkül, hogy túllépné a 21 pontot.
+    </p>
+
+    <h3>A lapok értéke</h3>
+    <ul>
+      <li>A 2–10 lapok névértékük szerint számítanak.</li>
+      <li>A J, Q és K értéke 10 pont.</li>
+      <li>Az Ász értéke 1 vagy 11 pont.</li>
+    </ul>
+
+    <h3>Az osztó szabályai</h3>
+    <p>
+      Az osztó 16 pontig húz. Kemény 17-nél megáll,
+      puha 17-nél (Ász + 6) azonban húz.
+      18–21 között megáll.
+    </p>
+
+    <h3>Blackjack</h3>
+    <p>
+      Az első két lapból elért 21 pont természetes Blackjack.
+      Kifizetése 3:2. Ha a játékos és az osztó is természetes
+      Blackjacket kap, az eredmény döntetlen.
+    </p>
+
+    <h3>HIT és STAND</h3>
+    <p>
+      HIT: új lapot kérhetsz.
+      STAND: megtartod az aktuális lapjaidat.
+      21 pont felett azonnal veszítesz.
+    </p>
+
+    <h3>DOUBLE DOWN</h3>
+    <p>
+      Az első két lap után megduplázhatod a tétet,
+      ha van elegendő zsetonod. Ezután pontosan egy
+      további lapot kapsz, majd automatikusan megállsz.
+    </p>
+
+    <h3>SPLIT</h3>
+    <p>
+      Azonos pontértékű kezdőlapok esetén szétválaszthatod
+      a lapokat. Az új kézhez az eredetivel megegyező tét
+      szükséges. Legfeljebb négy kéz játszható.
+      Az ászok szétválasztásakor mindkét kéz csak
+      egy további lapot kap.
+    </p>
+
+    <h3>SURRENDER</h3>
+    <p>
+      Late Surrender: az első döntés előtt feladhatod
+      az eredeti kétlapos kezet. A tét felét elveszíted,
+      a másik felét visszakapod.
+    </p>
+
+    <h3>Pakli és újrakeverés</h3>
+    <p>
+      A játék hat, összesen 312 lapos paklival működik.
+      A felhasznált lapok nem kerülnek vissza azonnal
+      a pakliba. Körülbelül 75%-os felhasználtság után,
+      a leosztás befejeztével újrakeverés történik.
+    </p>
+
+    <h3>Tétek és kifizetések</h3>
+    <ul>
+      <li>Minimum tét: 100 zseton.</li>
+      <li>Maximum tét: 2000 zseton.</li>
+      <li>Normál nyerés: 1:1.</li>
+      <li>Természetes Blackjack: 3:2.</li>
+      <li>Döntetlen: a tét visszajár.</li>
+    </ul>
+
+    <button class="modal-close" id="closeRules">CLOSE</button>
+
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// ================================================
+// BLACKJACK GAME ENGINE
+// 6 DECKS = 312 CARDS
+// ================================================
+
+const $ = id => document.getElementById(id);
+
+const suits = ["♠","♥","♣","♦"];
+
+const ranks = [
+  "2","3","4","5","6","7",
+  "8","9","10","J","Q","K","A"
+];
+
+const MIN_BET = 100;
+const MAX_BET = 2000;
+const DECK_COUNT = 6;
+const SHOE_SIZE = 312;
+const SHUFFLE_THRESHOLD = 78;
+const MAX_HANDS = 4;
+
+let shoe = [];
+let balance = 10000;
+let selectedBet = 100;
+
+let hands = [];
+let dealer = [];
+let activeHand = 0;
+
+let phase = "betting";
+let dealerHidden = true;
+let roundNumber = 0;
+let busy = false;
+
+let actionTimer = null;
+
+// ================================================
+// UTILITIES
+// ================================================
+
+const sleep = ms =>
+  new Promise(resolve => setTimeout(resolve,ms));
+
+const fmt = n =>
+  Number(n).toLocaleString("en-US");
+
+function setMessage(text,kind="") {
+  const el=$("message");
+  el.textContent=text;
+  el.className="message "+kind;
+}
+
+// ================================================
+// SECURE SHUFFLE
+// ================================================
+
+function randomInt(max) {
+
+  if (
+    !Number.isSafeInteger(max) ||
+    max<=0 ||
+    max>4294967296
+  ) {
+    throw new Error("Invalid random range");
+  }
+
+  const range=4294967296;
+  const limit=range-(range%max);
+
+  const random=new Uint32Array(1);
+
+  do {
+    crypto.getRandomValues(random);
+  } while (random[0]>=limit);
+
+  return random[0]%max;
+}
+
+function makeShoe() {
+
+  shoe=[];
+
+  for (let deck=0;deck<DECK_COUNT;deck++) {
+
+    for (const suit of suits) {
+
+      for (const rank of ranks) {
+
+        shoe.push({
+          suit,
+          rank,
+          id:deck+"-"+suit+"-"+rank
+        });
+
+      }
+
+    }
+
+  }
+
+  // Fisher-Yates shuffle
+
+  for (let i=shoe.length-1;i>0;i--) {
+
+    const j=randomInt(i+1);
+
+    [shoe[i],shoe[j]]=
+      [shoe[j],shoe[i]];
+
+  }
+
+}
+
+// ================================================
+// DRAW CARD
+// ================================================
+
+function drawCard() {
+
+  if (!shoe.length) {
+    throw new Error("The shoe is empty");
+  }
+
+  return shoe.pop();
+
+}
+
+// ================================================
+// CARD VALUES
+// ================================================
+
+function cardValue(card) {
+
+  if (["J","Q","K"].includes(card.rank)) {
+    return 10;
+  }
+
+  if (card.rank==="A") {
+    return 11;
+  }
+
+  return Number(card.rank);
+
+}
+
+// ================================================
+// CALCULATE HAND TOTAL
+// ================================================
+
+function handValue(cards) {
+
+  let total=0;
+  let aces=0;
+
+  for (const card of cards) {
+
+    total+=cardValue(card);
+
+    if (card.rank==="A") {
+      aces++;
+    }
+
+  }
+
+  while (total>21 && aces>0) {
+
+    total-=10;
+    aces--;
+
+  }
+
+  return {
+    total,
+    soft:aces>0
+  };
+
+}
+
+// ================================================
+// NATURAL BLACKJACK
+// ================================================
+
+function isNatural(hand) {
+
+  return (
+    !hand.fromSplit &&
+    hand.cards.length===2 &&
+    handValue(hand.cards).total===21
+  );
+
+}
+
+// ================================================
+// SAME VALUE
+// ================================================
+
+function isSameValue(a,b) {
+
+  return cardValue(a)===cardValue(b);
+
+}
+
+// ================================================
+// DEALER BLACKJACK
+// ================================================
+
+function isDealerBlackjack() {
+
+  return (
+    dealer.length===2 &&
+    handValue(dealer).total===21
+  );
+
+}
+
+// ================================================
+// CREATE PLAYER HAND
+// ================================================
+
+function makeHand(
+  cards,
+  bet,
+  fromSplit=false,
+  acesLocked=false
+) {
+
+  return {
+
+    cards,
+    bet,
+    fromSplit,
+    acesLocked,
+
+    done:false,
+    result:"",
+    acted:false,
+    surrendered:false,
+    doubled:false
+
+  };
+
+}
+
+// ================================================
+// CURRENT HAND
+// ================================================
+
+function currentHand() {
+
+  return hands[activeHand] || null;
+
+}
+
+// ================================================
+// GAME OVER
+// ================================================
+
+function checkGameOver() {
+
+  if (balance<MIN_BET) {
+
+    phase="gameover";
+
+    setMessage("GAME OVER","loss");
+
+    render();
+
+  }
+
+}
+
+// ================================================
+// CARD GRAPHICS
+// ================================================
+
+function renderCard(card,hidden=false) {
+
+  const div=document.createElement("div");
+
+  div.className="card"+(
+    hidden
+      ? " back"
+      : (
+          ["♥","♦"].includes(card.suit)
+            ? " red"
+            : ""
+        )
+  );
+
+  if (!hidden) {
+
+    const top=document.createElement("div");
+
+    top.className="corner";
+
+    top.append(
+      document.createTextNode(card.rank)
+    );
+
+    const topSuit=document.createElement("small");
+
+    topSuit.textContent=card.suit;
+
+    top.appendChild(topSuit);
+
+    const center=document.createElement("div");
+
+    center.className="center";
+    center.textContent=card.suit;
+
+    const bottom=document.createElement("div");
+
+    bottom.className="corner";
+    bottom.style.alignSelf="flex-end";
+    bottom.style.transform="rotate(180deg)";
+
+    bottom.append(
+      document.createTextNode(card.rank)
+    );
+
+    const bottomSuit=document.createElement("small");
+
+    bottomSuit.textContent=card.suit;
+
+    bottom.appendChild(bottomSuit);
+
+    div.append(top,center,bottom);
+
+  }
+
+  return div;
+
+}
+
+// ================================================
+// COMPLETE INTERFACE UPDATE
+// ================================================
+
+function render() {
+
+  $("balance").textContent=fmt(balance);
+
+  $("betDisplay").textContent=fmt(selectedBet);
+
+  $("totalBet").textContent=fmt(
+    hands.reduce((sum,h)=>sum+h.bet,0)
+  );
+
+  // DEALER CARDS
+
+  $("dealerCards").replaceChildren();
+
+  dealer.forEach((card,i)=>{
+
+    $("dealerCards").appendChild(
+      renderCard(card,dealerHidden && i===1)
+    );
+
+  });
+
+  if (!dealer.length) {
+
+    $("dealerScore").textContent="";
+
+  } else if (dealerHidden) {
+
+    $("dealerScore").textContent=
+      handValue([dealer[0]]).total+" + ?";
+
+  } else {
+
+    $("dealerScore").textContent=
+      "TOTAL: "+handValue(dealer).total;
+
+  }
+
+  // PLAYER HANDS
+
+  $("playerHands").replaceChildren();
+
+  hands.forEach((hand,i)=>{
+
+    const wrapper=document.createElement("div");
+
+    wrapper.className=
+      "player-hand"+
+      (
+        phase==="player" && i===activeHand
+          ? " active"
+          : ""
+      );
+
+    const info=document.createElement("div");
+
+    info.className="hand-info";
+
+    info.textContent=
+      "HAND "+(i+1)+" · BET "+fmt(hand.bet);
+
+    const strong=document.createElement("strong");
+
+    strong.textContent="HAND "+(i+1);
+
+    info.replaceChildren(
+      strong,
+      document.createTextNode(" · BET "+fmt(hand.bet))
+    );
+
+    const cards=document.createElement("div");
+
+    cards.className="cards";
+
+    hand.cards.forEach(card=>{
+
+      cards.appendChild(renderCard(card));
+
+    });
+
+    const score=document.createElement("div");
+
+    score.className="hand-info";
+
+    const value=handValue(hand.cards);
+
+    score.textContent=
+      "TOTAL: "+value.total+
+      (value.soft?" (SOFT)":"");
+
+    const result=document.createElement("div");
+
+    result.className="hand-result";
+
+    result.textContent=hand.result;
+
+    wrapper.append(info,cards,score,result);
+
+    $("playerHands").appendChild(wrapper);
+
+  });
+
+  // BETTING CHIPS
+
+  document.querySelectorAll(".chip").forEach(btn=>{
+
+    const amount=Number(btn.dataset.bet);
+
+    btn.classList.toggle(
+      "selected",
+      selectedBet===amount
+    );
+
+    btn.disabled=
+      phase!=="betting" ||
+      amount>balance;
+
+  });
+
+  // ACTION BUTTONS
+
+  const hand=currentHand();
+
+  const playerTurn=
+    phase==="player" &&
+    !busy &&
+    hand &&
+    !hand.done;
+
+  $("dealBtn").disabled=
+    phase!=="betting" ||
+    busy ||
+    balance<MIN_BET ||
+    selectedBet>balance;
+
+  $("hitBtn").disabled=
+    !playerTurn ||
+    hand.acesLocked;
+
+  $("standBtn").disabled=!playerTurn;
+
+  $("doubleBtn").disabled=
+    !playerTurn ||
+    hand.cards.length!==2 ||
+    balance<hand.bet ||
+    hand.acesLocked;
+
+  $("splitBtn").disabled=
+    !playerTurn ||
+    hand.cards.length!==2 ||
+    !isSameValue(hand.cards[0],hand.cards[1]) ||
+    hands.length>=MAX_HANDS ||
+    balance<hand.bet ||
+    hand.acesLocked;
+
+  $("surrenderBtn").disabled=
+    !playerTurn ||
+    hand.cards.length!==2 ||
+    hand.fromSplit ||
+    hand.acted;
+
+  $("newBtn").disabled=
+    phase!=="roundover";
+
+  $("newBtn").style.display=
+    phase==="roundover"
+      ? "inline-block"
+      : "none";
+
+  $("restartBtn").style.display=
+    phase==="gameover"
+      ? "inline-block"
+      : "none";
+
+  $("restartBtn").disabled=busy;
+
+}
+
+// ================================================
+// BET SELECTION
+// ================================================
+
+function selectBet(amount) {
+
+  if (phase!=="betting" || busy) return;
+
+  if (
+    amount>=MIN_BET &&
+    amount<=MAX_BET &&
+    amount<=balance
+  ) {
+
+    selectedBet=amount;
+
+    render();
+
+  }
+
+}
+
+document.querySelectorAll(".chip").forEach(btn=>{
+
+  btn.addEventListener("click",()=>{
+
+    selectBet(Number(btn.dataset.bet));
+
+  });
+
+});
+
+
+
+// ================================================
+// INITIAL DEAL
+// ================================================
+
+async function dealRound() {
+
+  if (
+    busy ||
+    phase!=="betting" ||
+    selectedBet>balance ||
+    balance<MIN_BET
+  ) return;
+
+  busy=true;
+
+  try {
+
+    // Shuffle before the next round if necessary.
+
+    if (shoe.length<=SHUFFLE_THRESHOLD) {
+      makeShoe();
+    }
+
+    phase="dealing";
+
+    balance-=selectedBet;
+
+    hands=[
+      makeHand([],selectedBet)
+    ];
+
+    dealer=[];
+    activeHand=0;
+    dealerHidden=true;
+
+    roundNumber++;
+
+    setMessage("DEALING...");
+
+    render();
+
+    await sleep(250);
+
+    hands[0].cards.push(drawCard());
+    render();
+
+    await sleep(350);
+
+    dealer.push(drawCard());
+    render();
+
+    await sleep(350);
+
+    hands[0].cards.push(drawCard());
+    render();
+
+    await sleep(350);
+
+    dealer.push(drawCard());
+    render();
+
+    await sleep(400);
+
+    const dealerNatural=isDealerBlackjack();
+    const playerNatural=isNatural(hands[0]);
+
+    // DEALER BLACKJACK
+
+    if (dealerNatural) {
+
+      dealerHidden=false;
+
+      if (playerNatural) {
+
+        hands[0].result="PUSH";
+
+        balance+=hands[0].bet;
+
+        setMessage("PUSH!");
+
+      } else {
+
+        hands[0].result="DEALER BLACKJACK";
+
+        setMessage("DEALER BLACKJACK!","loss");
+
+      }
+
+      finishRound();
+
+      return;
+
+    }
+
+    // PLAYER NATURAL BLACKJACK
+
+    if (playerNatural) {
+
+      hands[0].result="BLACKJACK!";
+
+      // Return original bet + 3:2 winnings.
+
+      balance+=hands[0].bet*2.5;
+
+      dealerHidden=false;
+
+      setMessage("BLACKJACK!","win");
+
+      finishRound();
+
+      return;
+
+    }
+
+    phase="player";
+
+    setMessage("YOUR TURN");
+
+    render();
+
+   } catch(error) {
+
+    console.error("Deal error:",error);
+
+    balance+=selectedBet;
+
+    hands=[];
+    dealer=[];
+
+    activeHand=0;
+    dealerHidden=true;
+
+    phase="betting";
+
+    setMessage("DEAL ERROR — BET REFUNDED","loss");
+
+    render();
+
+  } finally {
+
+    busy=false;
+
+    render();
+
+  }
+
+}
+
+// ================================================
+// ADVANCE TO NEXT HAND
+// ================================================
+
+function advanceHand() {
+
+  if (phase!=="player" || busy) return;
+
+  let next=activeHand+1;
+
+  while (
+    next<hands.length &&
+    hands[next].done
+  ) {
+
+    next++;
+
+  }
+
+  if (next<hands.length) {
+
+    activeHand=next;
+
+    setMessage(
+      "HAND "+(activeHand+1)+" — YOUR TURN"
+    );
+
+    render();
+
+  } else {
+
+    playDealer();
+
+  }
+
+}
+
+// ================================================
+// HIT
+// ================================================
+
+function hit() {
+
+  if (busy || phase!=="player") return;
+
+  const hand=currentHand();
+
+  if (
+    !hand ||
+    hand.done ||
+    hand.acesLocked
+  ) return;
+
+  hand.acted=true;
+
+  hand.cards.push(drawCard());
+
+  const value=handValue(hand.cards).total;
+
+  if (value>21) {
+
+    hand.done=true;
+
+    hand.result="BUST";
+
+    setMessage("BUST!","loss");
+
+    render();
+
+    actionTimer=setTimeout(()=>{
+      actionTimer=null;
+      advanceHand();
+    },450);
+
+  } else if (value===21) {
+
+    hand.done=true;
+
+    hand.result="21";
+
+    setMessage("21 — STAND","win");
+
+    render();
+
+    actionTimer=setTimeout(()=>{
+      actionTimer=null;
+      advanceHand();
+    },350);
+
+  } else {
+
+    setMessage("YOUR TURN");
+
+    render();
+
+  }
+
+}
+
+// ================================================
+// STAND
+// ================================================
+
+function stand() {
+
+  if (busy || phase!=="player") return;
+
+  const hand=currentHand();
+
+  if (!hand || hand.done) return;
+
+  hand.acted=true;
+
+  hand.done=true;
+
+  hand.result="STAND";
+
+  render();
+
+  advanceHand();
+
+}
+
+// ================================================
+// DOUBLE DOWN
+// ================================================
+
+function doubleDown() {
+
+  if (busy || phase!=="player") return;
+
+  const hand=currentHand();
+
+  if (
+    !hand ||
+    hand.done ||
+    hand.cards.length!==2 ||
+    balance<hand.bet ||
+    hand.acesLocked
+  ) return;
+
+  // Pay the additional bet.
+
+  balance-=hand.bet;
+
+  hand.bet*=2;
+
+  hand.doubled=true;
+
+  hand.acted=true;
+
+  hand.cards.push(drawCard());
+
+  const value=handValue(hand.cards).total;
+
+  if (value>21) {
+
+    hand.result="BUST";
+
+    setMessage("BUST!","loss");
+
+  } else {
+
+    hand.result="DOUBLE — STAND";
+
+    setMessage("DOUBLE DOWN");
+
+  }
+
+  hand.done=true;
+
+  render();
+
+  actionTimer=setTimeout(()=>{
+    actionTimer=null;
+    advanceHand();
+  },450);
+
+}
+
+// ================================================
+// PLAYER ACTION BUTTONS
+// ================================================
+
+$("dealBtn").addEventListener(
+  "click",
+  dealRound
+);
+
+$("hitBtn").addEventListener(
+  "click",
+  hit
+);
+
+$("standBtn").addEventListener(
+  "click",
+  stand
+);
+
+$("doubleBtn").addEventListener(
+  "click",
+  doubleDown
+);
+
+// ================================================
+// SPLIT
+// ================================================
+
+async function splitHand() {
+
+  if (busy || phase!=="player") return;
+
+  const original=currentHand();
+
+  if (
+    !original ||
+    original.done ||
+    original.cards.length!==2 ||
+    !isSameValue(
+      original.cards[0],
+      original.cards[1]
+    ) ||
+    hands.length>=MAX_HANDS ||
+    balance<original.bet ||
+    original.acesLocked
+  ) return;
+
+  busy=true;
+
+  try {
+
+    // Pay for the additional hand.
+
+    balance-=original.bet;
+
+    const first=original.cards[0];
+    const second=original.cards[1];
+
+    const splitAces=
+      first.rank==="A" &&
+      second.rank==="A";
+
+    // Keep the first card in the original hand.
+
+    original.cards=[first];
+
+    original.fromSplit=true;
+    original.acted=true;
+    original.acesLocked=splitAces;
+    original.result="";
+
+    // Create the second hand.
+
+    const newHand=makeHand(
+      [second],
+      original.bet,
+      true,
+      splitAces
+    );
+
+    hands.splice(activeHand+1,0,newHand);
+
+    render();
+
+    await sleep(350);
+
+    original.cards.push(drawCard());
+
+    render();
+
+    await sleep(350);
+
+    newHand.cards.push(drawCard());
+
+    render();
+
+    // Split aces receive exactly one additional card.
+
+    if (splitAces) {
+
+      original.done=true;
+      original.result="ACES — STAND";
+
+      newHand.done=true;
+      newHand.result="ACES — STAND";
+
+    } else {
+
+      // 21 after a split is not natural Blackjack.
+
+      if (handValue(original.cards).total===21) {
+
+        original.done=true;
+        original.result="21 — STAND";
+
+      }
+
+      if (handValue(newHand.cards).total===21) {
+
+        newHand.done=true;
+        newHand.result="21 — STAND";
+
+      }
+
+    }
+
+    render();
+
+    // Continue with the first hand if it is playable.
+
+    if (!original.done) {
+
+      setMessage(
+        "HAND "+(activeHand+1)+" — YOUR TURN"
+      );
+
+    } else if (!newHand.done) {
+
+      activeHand++;
+
+      setMessage(
+        "HAND "+(activeHand+1)+" — YOUR TURN"
+      );
+
+    } else {
+
+      setTimeout(advanceHand, 0);
+
+    }
+
+  } catch(error) {
+
+    console.error("Split error:",error);
+
+    setMessage("GAME ERROR","loss");
+
+    phase="roundover";
+
+    render();
+
+  } finally {
+
+    busy=false;
+
+    render();
+
+  }
+
+}
+
+// ================================================
+// LATE SURRENDER
+// ================================================
+
+function surrender() {
+
+  if (busy || phase!=="player") return;
+
+  const hand=currentHand();
+
+  if (
+    !hand ||
+    hand.done ||
+    hand.fromSplit ||
+    hand.acted ||
+    hand.cards.length!==2
+  ) return;
+
+  // Return half of the original bet.
+
+  hand.surrendered=true;
+
+  hand.done=true;
+
+  hand.result="SURRENDER";
+
+  balance+=hand.bet/2;
+
+  setMessage("SURRENDER");
+
+  render();
+
+  actionTimer=setTimeout(()=>{
+    actionTimer=null;
+    advanceHand();
+  },350);
+
+}
+
+// ================================================
+// DEALER AUTOMATIC PLAY
+// ================================================
+
+async function playDealer() {
+
+  if (phase!=="player" || busy) return;
+
+  busy=true;
+
+  phase="dealer";
+
+  dealerHidden=false;
+
+  setMessage("DEALER'S TURN");
+
+  render();
+
+  try {
+
+    await sleep(700);
+
+    const liveHands=hands.filter(hand=>
+      !hand.surrendered &&
+      handValue(hand.cards).total<=21
+    );
+
+    // No dealer draw is necessary if
+    // every player hand has busted or surrendered.
+
+    if (liveHands.length===0) {
+
+      settleHands();
+
+      return;
+
+    }
+
+    // Dealer hits soft 17.
+
+    while (true) {
+
+      const value=handValue(dealer);
+
+      if (
+        value.total<17 ||
+        (
+          value.total===17 &&
+          value.soft
+        )
+      ) {
+
+        dealer.push(drawCard());
+
+        render();
+
+        await sleep(650);
+
+      } else {
+
+        break;
+
+      }
+
+    }
+
+    settleHands();
+
+  } catch(error) {
+
+    console.error("Dealer error:",error);
+
+    for (const hand of hands) {
+
+      if (
+        !hand.surrendered &&
+        handValue(hand.cards).total<=21
+      ) {
+
+        balance+=hand.bet;
+
+        hand.result="ERROR — BET REFUNDED";
+
+      }
+
+    }
+
+    setMessage("DEALER ERROR — BET REFUNDED","loss");
+
+    finishRound();
+
+    render();
+
+  } finally {
+
+    busy=false;
+
+    render();
+
+  }
+
+}
+
+// ================================================
+// SETTLEMENT
+// ================================================
+
+function settleHands() {
+
+  const dealerTotal=handValue(dealer).total;
+
+  const dealerBust=dealerTotal>21;
+
+  let wins=0;
+  let losses=0;
+  let pushes=0;
+
+  for (const hand of hands) {
+
+    if (hand.surrendered) {
+
+      losses++;
+
+      continue;
+
+    }
+
+    const playerTotal=
+      handValue(hand.cards).total;
+
+    if (playerTotal>21) {
+
+      hand.result="BUST";
+
+      losses++;
+
+    } else if (
+      dealerBust ||
+      playerTotal>dealerTotal
+    ) {
+
+      // Return original bet plus winnings.
+
+      balance+=hand.bet*2;
+
+      hand.result="YOU WIN!";
+
+      wins++;
+
+    } else if (playerTotal<dealerTotal) {
+
+      hand.result="DEALER WINS!";
+
+      losses++;
+
+    } else {
+
+      // Return bet on a push.
+
+      balance+=hand.bet;
+
+      hand.result="PUSH";
+
+      pushes++;
+
+    }
+
+  }
+
+  // Overall round result.
+
+  let message;
+
+  if (wins && !losses && !pushes) {
+
+    message="YOU WIN!";
+
+  } else if (losses && !wins && !pushes) {
+
+    message="DEALER WINS!";
+
+  } else if (!wins && !losses) {
+
+    message="PUSH!";
+
+  } else {
+
+    message="ROUND COMPLETE";
+
+  }
+
+  setMessage(
+    message,
+    wins?"win":losses?"loss":""
+  );
+
+  finishRound();
+
+}
+
+// ================================================
+// END OF ROUND
+// ================================================
+
+function finishRound() {
+
+  dealerHidden=false;
+
+  phase="roundover";
+
+  render();
+
+  checkGameOver();
+
+  render();
+
+}
+
+// ================================================
+// BUTTON CONNECTIONS
+// ================================================
+
+$("splitBtn").addEventListener(
+  "click",
+  splitHand
+);
+
+$("surrenderBtn").addEventListener(
+  "click",
+  surrender
+);
+
+// ================================================
+// NEW HAND
+// ================================================
+
+function newHand() {
+
+  if (
+    phase!=="roundover" ||
+    busy ||
+    balance<MIN_BET
+  ) return;
+
+  // Clear pending automatic actions.
+
+  if (actionTimer!==null) {
+    clearTimeout(actionTimer);
+    actionTimer=null;
+  }
+
+  selectedBet=MIN_BET;
+
+  hands=[];
+  dealer=[];
+
+  activeHand=0;
+
+  dealerHidden=true;
+
+  phase="betting";
+
+  setMessage("PLACE YOUR BET");
+
+  render();
+
+}
+
+// ================================================
+// RESTART GAME
+// ================================================
+
+function restartGame() {
+
+  if (busy) return;
+
+  if (actionTimer!==null) {
+    clearTimeout(actionTimer);
+    actionTimer=null;
+  }
+
+  balance=10000;
+
+  selectedBet=MIN_BET;
+
+  hands=[];
+  dealer=[];
+
+  activeHand=0;
+
+  dealerHidden=true;
+
+  phase="betting";
+
+  roundNumber=0;
+
+  busy=false;
+
+  makeShoe();
+
+  setMessage("PLACE YOUR BET");
+
+  render();
+
+}
+
+// ================================================
+// NEW HAND AND RESTART BUTTONS
+// ================================================
+
+$("newBtn").addEventListener(
+  "click",
+  newHand
+);
+
+$("restartBtn").addEventListener(
+  "click",
+  restartGame
+);
+
+// ================================================
+// RULES WINDOW
+// ================================================
+
+const rulesModal=$("rulesModal");
+
+const rulesButton=$("rulesBtn");
+
+const closeRulesButton=$("closeRules");
+
+function openRules() {
+
+  rulesModal.classList.add("open");
+
+  closeRulesButton.focus();
+
+}
+
+function closeRules() {
+
+  rulesModal.classList.remove("open");
+
+  rulesButton.focus();
+
+}
+
+rulesButton.addEventListener(
+  "click",
+  openRules
+);
+
+closeRulesButton.addEventListener(
+  "click",
+  closeRules
+);
+
+rulesModal.addEventListener("click",event=>{
+
+  if (event.target===rulesModal) {
+    closeRules();
+  }
+
+});
+
+document.addEventListener("keydown",event=>{
+
+  if (event.key==="Escape" && rulesModal.classList.contains("open")) {
+    closeRules();
+  }
+
+});
+
+// ================================================
+// INITIALIZE GAME
+// ================================================
+
+function initializeGame() {
+
+  makeShoe();
+
+  render();
+
+  setMessage("PLACE YOUR BET");
+
+}
+
+initializeGame();
+
+</script>
+</body>
+</html>
