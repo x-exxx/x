@@ -127,7 +127,7 @@ header {
   flex-direction:column;
   justify-content:space-between;
   position:relative;
-  overflow:hidden;
+  overflow:visible;
 }
 
 .table:before {
@@ -838,13 +838,18 @@ function randomInt(max) {
     throw new Error("Invalid random range");
   }
 
+  const cryptoApi=globalThis.crypto;
+
+  if (!cryptoApi || typeof cryptoApi.getRandomValues!=="function") {
+    throw new Error("Secure random number generation is unavailable. Open this game in a modern browser over HTTPS.");
+  }
+
   const range=4294967296;
   const limit=range-(range%max);
-
   const random=new Uint32Array(1);
 
   do {
-    crypto.getRandomValues(random);
+    cryptoApi.getRandomValues(random);
   } while (random[0]>=limit);
 
   return random[0]%max;
@@ -852,37 +857,29 @@ function randomInt(max) {
 
 function makeShoe() {
 
-  shoe=[];
+  // Build and shuffle a temporary shoe. The live shoe is only replaced
+  // after the complete shuffle succeeds.
+  const nextShoe=[];
 
   for (let deck=0;deck<DECK_COUNT;deck++) {
-
     for (const suit of suits) {
-
       for (const rank of ranks) {
-
-        shoe.push({
+        nextShoe.push({
           suit,
           rank,
           id:deck+"-"+suit+"-"+rank
         });
-
       }
-
     }
-
   }
 
-  // Fisher-Yates shuffle
-
-  for (let i=shoe.length-1;i>0;i--) {
-
+  // Fisher-Yates shuffle.
+  for (let i=nextShoe.length-1;i>0;i--) {
     const j=randomInt(i+1);
-
-    [shoe[i],shoe[j]]=
-      [shoe[j],shoe[i]];
-
+    [nextShoe[i],nextShoe[j]]=[nextShoe[j],nextShoe[i]];
   }
 
+  shoe=nextShoe;
 }
 
 // ================================================
@@ -897,6 +894,28 @@ function drawCard() {
 
   return shoe.pop();
 
+}
+
+// Refund every wager committed to the current unfinished round.
+// Used only when a card operation fails, so the game never keeps
+// a partial hand or a partially charged wager.
+function abortCurrentRound(message="GAME ERROR — ROUND REFUNDED") {
+
+  const refund=hands.reduce((sum,hand)=>sum+hand.bet,0);
+  balance+=refund;
+
+  if (actionTimer!==null) {
+    clearTimeout(actionTimer);
+    actionTimer=null;
+  }
+
+  hands=[];
+  dealer=[];
+  activeHand=0;
+  dealerHidden=true;
+  phase="betting";
+  setMessage(message,"loss");
+  render();
 }
 
 // ================================================
@@ -1336,6 +1355,7 @@ async function dealRound() {
   ) return;
 
   busy=true;
+  let betDeducted=false;
 
   try {
 
@@ -1348,6 +1368,7 @@ async function dealRound() {
     phase="dealing";
 
     balance-=selectedBet;
+    betDeducted=true;
 
     hands=[
       makeHand([],selectedBet)
@@ -1446,7 +1467,7 @@ async function dealRound() {
 
     console.error("Deal error:",error);
 
-    balance+=selectedBet;
+    if (betDeducted) balance+=selectedBet;
 
     hands=[];
     dealer=[];
@@ -1523,9 +1544,17 @@ function hit() {
     hand.acesLocked
   ) return;
 
-  hand.acted=true;
+  let card;
+  try {
+    card=drawCard();
+  } catch(error) {
+    console.error("Hit error:",error);
+    abortCurrentRound("CARD ERROR — ROUND REFUNDED");
+    return;
+  }
 
-  hand.cards.push(drawCard());
+  hand.acted=true;
+  hand.cards.push(card);
 
   const value=handValue(hand.cards).total;
 
@@ -1611,17 +1640,21 @@ function doubleDown() {
     hand.acesLocked
   ) return;
 
-  // Pay the additional bet.
+  // Draw successfully before committing the additional wager.
+  let card;
+  try {
+    card=drawCard();
+  } catch(error) {
+    console.error("Double Down error:",error);
+    abortCurrentRound("CARD ERROR — ROUND REFUNDED");
+    return;
+  }
 
   balance-=hand.bet;
-
   hand.bet*=2;
-
   hand.doubled=true;
-
   hand.acted=true;
-
-  hand.cards.push(drawCard());
+  hand.cards.push(card);
 
   const value=handValue(hand.cards).total;
 
@@ -1701,8 +1734,20 @@ async function splitHand() {
 
   try {
 
-    // Pay for the additional hand.
+    // Reserve both replacement cards before changing the round state.
+    if (shoe.length<2) {
+      throw new Error("Not enough cards left in the shoe to split");
+    }
+    const splitCardOne=drawCard();
+    let splitCardTwo;
+    try {
+      splitCardTwo=drawCard();
+    } catch(error) {
+      shoe.push(splitCardOne);
+      throw error;
+    }
 
+    // Pay for the additional hand only after both draws succeed.
     balance-=original.bet;
 
     const first=original.cards[0];
@@ -1736,13 +1781,13 @@ async function splitHand() {
 
     await sleep(350);
 
-    original.cards.push(drawCard());
+    original.cards.push(splitCardOne);
 
     render();
 
     await sleep(350);
 
-    newHand.cards.push(drawCard());
+    newHand.cards.push(splitCardTwo);
 
     render();
 
@@ -1804,11 +1849,7 @@ async function splitHand() {
 
     console.error("Split error:",error);
 
-    setMessage("GAME ERROR","loss");
-
-    phase="roundover";
-
-    render();
+    abortCurrentRound("SPLIT ERROR — ROUND REFUNDED");
 
   } finally {
 
@@ -2225,8 +2266,35 @@ rulesModal.addEventListener("click",event=>{
 
 document.addEventListener("keydown",event=>{
 
-  if (event.key==="Escape" && rulesModal.classList.contains("open")) {
+  if (!rulesModal.classList.contains("open")) return;
+
+  if (event.key==="Escape") {
     closeRules();
+    return;
+  }
+
+  if (event.key==="Tab") {
+    const focusable=Array.from(
+      rulesModal.querySelectorAll(
+        'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+      )
+    ).filter(el=>el.offsetParent!==null);
+
+    if (!focusable.length) {
+      event.preventDefault();
+      return;
+    }
+
+    const first=focusable[0];
+    const last=focusable[focusable.length-1];
+
+    if (event.shiftKey && document.activeElement===first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement===last) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 
 });
@@ -2237,11 +2305,19 @@ document.addEventListener("keydown",event=>{
 
 function initializeGame() {
 
-  makeShoe();
-
-  render();
-
-  setMessage("PLACE YOUR BET");
+  try {
+    makeShoe();
+    render();
+    setMessage("PLACE YOUR BET");
+  } catch(error) {
+    console.error("Initialization error:",error);
+    render();
+    $("dealBtn").disabled=true;
+    setMessage(
+      "SECURE SHUFFLE UNAVAILABLE — OPEN THIS GAME OVER HTTPS",
+      "loss"
+    );
+  }
 
 }
 
