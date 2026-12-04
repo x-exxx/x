@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#08050c">
+<title>NIGHT CLUB</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { width:100%; height:100%; margin:0; overflow:hidden; }
+  body {
+    background:
+      radial-gradient(ellipse 42% 34% at 50% 43%, rgba(0,194,255,.22), transparent 76%),
+      radial-gradient(ellipse 36% 31% at 50% 63%, rgba(245,0,226,.20), transparent 78%),
+      #000;
+    display:grid;
+    place-items:center;
+    isolation:isolate;
+  }
+  /* A soft, screen-wide wash keeps the neon light visible beyond the sign. */
+  body::before, body::after {
+    content:""; position:fixed; inset:-18%;
+    pointer-events:none; z-index:-1;
+    filter:blur(75px);
+    opacity:.7;
+  }
+  body::before {
+    background:radial-gradient(ellipse 34% 25% at 50% 42%, rgba(0,190,255,.20), transparent 72%);
+    
+  }
+  body::after {
+    background:radial-gradient(ellipse 32% 24% at 50% 62%, rgba(255,0,220,.18), transparent 74%);
+    
+  }
+  .stage {
+    width:min(84vw, 1120px);
+    aspect-ratio: 1.82 / 1;
+    position:relative;
+    transform:translateY(-1.5vh);
+  }
+  svg { width:100%; height:100%; overflow:visible; display:block; }
+  .frame {
+    fill:rgba(7,5,12,.10);
+    stroke:#fff;
+    stroke-width:9;
+    stroke-linejoin:round;
+    filter:url(#whiteGlow);
+    animation: frame-flicker 18.8s infinite;
+    animation-timing-function:steps(1,end);
+  }
+  .night {
+    fill:transparent;
+    stroke:#00eaff;
+    stroke-width:8;
+    stroke-linejoin:round;
+    paint-order:stroke;
+    filter:url(#blueGlow);
+    animation: night-flicker 8.6s infinite;
+  }
+  .club-outer {
+    fill:transparent;
+    stroke:#ff24d8;
+    stroke-width:13;
+    stroke-linejoin:round;
+    paint-order:stroke;
+    filter:url(#pinkGlow);
+    animation: club-flicker 10.4s infinite;
+  }
+  .club-inner {
+    fill:transparent;
+    stroke:#ffb5ef;
+    stroke-width:5;
+    stroke-linejoin:round;
+    paint-order:stroke;
+    filter:url(#pinkGlowSoft);
+    animation: club-flicker 10.4s infinite;
+  }
+  .pink-halo, .blue-halo { mix-blend-mode:screen; }
+  .pink-halo { filter:url(#pinkBlur); opacity:.85; }
+  .blue-halo { filter:url(#blueBlur); opacity:.85; }
+  /* Separate, irregular flicker rhythms for the frame and each word. */
+  @keyframes frame-flicker {
+    0%, 17%, 18%, 19%, 54%, 55%, 100% { opacity:1; }
+    17.5% { opacity:.35; }
+    18.5% { opacity:.82; }
+    54.5% { opacity:.48; }
+    55.5% { opacity:1; }
+    82% { opacity:.72; }
+    82.4% { opacity:1; }
+  }
+  @keyframes night-flicker {
+    0%, 29%, 30%, 31%, 68%, 69%, 100% { opacity:1; }
+    29.5% { opacity:.28; }
+    30.5% { opacity:.9; }
+    68.5% { opacity:.45; }
+    69.5% { opacity:1; }
+    91% { opacity:.65; }
+    91.4% { opacity:1; }
+  }
+  @keyframes club-flicker {
+    0%, 41%, 42%, 43%, 79%, 80%, 100% { opacity:1; }
+    41.5% { opacity:.32; }
+    42.5% { opacity:.88; }
+    79.5% { opacity:.42; }
+    80.5% { opacity:1; }
+    96% { opacity:.7; }
+    96.4% { opacity:1; }
+  }
+  @media (max-width:700px) {
+    .stage { width:min(91vw, 1120px); transform:translateY(-1vh); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation:none !important; }
+  }
+</style>
+</head>
+<body>
+<main class="stage" aria-label="NIGHT CLUB neonfelirat">
+<svg viewBox="0 0 1000 560" role="img" aria-labelledby="title desc">
+  <title id="title">NIGHT CLUB</title>
+  <desc id="desc">Pink és ciánkék neonfényű NIGHT CLUB felirat fehér, lekerekített keretben.</desc>
+  <defs>
+    <filter id="pinkGlow" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="5" result="b1"/>
+      <feGaussianBlur stdDeviation="17" in="SourceGraphic" result="b2"/>
+      <feGaussianBlur stdDeviation="38" in="SourceGraphic" result="b3"/>
+      <feMerge><feMergeNode in="b3"/><feMergeNode in="b2"/><feMergeNode in="b1"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="blueGlow" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="5" result="b1"/>
+      <feGaussianBlur stdDeviation="17" in="SourceGraphic" result="b2"/>
+      <feGaussianBlur stdDeviation="38" in="SourceGraphic" result="b3"/>
+      <feMerge><feMergeNode in="b3"/><feMergeNode in="b2"/><feMergeNode in="b1"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="blueGlowSoft" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="3" result="b1"/>
+      <feGaussianBlur stdDeviation="10" in="SourceGraphic" result="b2"/>
+      <feMerge><feMergeNode in="b2"/><feMergeNode in="b1"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="whiteGlow" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="4" result="b1"/>
+      <feGaussianBlur stdDeviation="13" in="SourceGraphic" result="b2"/>
+      <feGaussianBlur stdDeviation="28" in="SourceGraphic" result="b3"/>
+      <feMerge><feMergeNode in="b3"/><feMergeNode in="b2"/><feMergeNode in="b1"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="pinkBlur" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="33"/>
+    </filter>
+    <filter id="blueBlur" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="34"/>
+    </filter>
+    <linearGradient id="pinkFill" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#ff00e6" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#b400ff" stop-opacity=".15"/>
+    </linearGradient>
+    <linearGradient id="blueFill" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#00d9ff" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#00aaff" stop-opacity=".8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Broad colored light spilling into the dark space around the sign. -->
+
+  <rect class="frame" x="62" y="52" width="876" height="456" rx="38"/>
+
+  <!-- NIGHT: single bright tube outline with a strong cyan aura. -->
+  <text class="night" x="500" y="253" text-anchor="middle"
+        font-family="Arial, Helvetica, sans-serif" font-size="190"
+        font-weight="700" letter-spacing="2">NIGHT</text>
+
+  <!-- CLUB: nested tube contours, giving the original double-line neon look and pink aura. -->
+  <text class="club-outer" x="500" y="455" text-anchor="middle"
+        font-family="Arial, Helvetica, sans-serif" font-size="190"
+        font-weight="400" letter-spacing="-2">CLUB</text>
+  <text class="club-inner" x="500" y="455" text-anchor="middle"
+        font-family="Arial, Helvetica, sans-serif" font-size="190"
+        font-weight="400" letter-spacing="-2">CLUB</text>
+</svg>
+</main>
+</body>
+</html>
