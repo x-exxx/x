@@ -8,10 +8,6 @@
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#c0d8ff;touch-action:none;font-family:system-ui,sans-serif}
 #world{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;image-rendering:pixelated}
-#cross{position:fixed;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);pointer-events:none;z-index:3;mix-blend-mode:difference}
-#cross:before,#cross:after{content:"";position:absolute;background:#fff}
-#cross:before{left:8px;top:0;width:2px;height:18px}
-#cross:after{left:0;top:8px;width:18px;height:2px}
 #controls{position:fixed;left:50%;bottom:max(15px,env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;grid-template-columns:repeat(5,clamp(48px,7.2vw,66px));grid-template-rows:repeat(2,clamp(48px,7.2vw,66px));gap:7px;z-index:5;user-select:none;-webkit-user-select:none;touch-action:none}
 .key{display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.82);border-radius:10px;background:rgba(35,47,44,.58);box-shadow:0 3px 8px #0005,inset 0 1px 0 #ffffff45;color:white;font-size:clamp(25px,4vw,34px);font-weight:750;line-height:1;touch-action:none;backdrop-filter:blur(3px)}
 .key:active,.key.down{background:rgba(82,113,83,.86);transform:translateY(1px)}
@@ -22,7 +18,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#c0d8ff;tou
 </head>
 <body>
 <canvas id="world"></canvas>
-<div id="cross"></div>
 <div id="controls" aria-label="Irányítás">
  <div class="key" id="up" data-action="forward">↑</div><div class="key" id="left" data-action="turnLeft">←</div><div class="key" id="down" data-action="backward">↓</div><div class="key" id="right" data-action="turnRight">→</div><div class="key" id="resetView" aria-label="Nézet visszaállítása" title="Nézet visszaállítása"></div>
 </div>
@@ -34,7 +29,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 THREE.ColorManagement.enabled=false;           // a Minecraft is "nyers" színekkel számol
 const COARSE=matchMedia('(pointer:coarse)').matches;
 const VIEW=COARSE?4:6;                           // látótávolság chunkokban
-const CHUNK=16,PAD=4,SZ=CHUNK+PAD*2,H=48,SEA=20;
+const CHUNK=16,PAD=4,SZ=CHUNK+PAD*2,H=48,SEA=21;
 const SKY_COL=0x78a7ff,FOG_COL=0xc0d8ff;         // a vanilla nappali ég- és ködszín
 
 const canvas=document.getElementById('world');
@@ -134,15 +129,16 @@ const matC=new THREE.MeshBasicMaterial({map:atlas,vertexColors:true,alphaTest:.5
 const matW=new THREE.MeshBasicMaterial({map:waterTex,vertexColors:true,transparent:true,depthWrite:false});
 
 // ---------- terep ----------
-function pondDip(x,z){let dip=0;const gx=Math.floor(x/56),gz=Math.floor(z/56);
- for(let a=gx-1;a<=gx+1;a++)for(let b=gz-1;b<=gz+1;b++){if(hash(a,b,500)>=.58)continue;
-  const cx=a*56+10+hash(a,b,501)*36,cz=b*56+10+hash(a,b,502)*36,r=(7+hash(a,b,503)*5)*1.5,d=Math.hypot(x-cx,z-cz)/r;
-  if(d<1){const v=1-d,s=v*v*(3-2*v)*5.2;if(s>dip)dip=s}}
- return dip}
-function terrainHeight(x,z){const n=vnoise(x/48,z/48,200)*7+vnoise(x/20,z/20,201)*3+vnoise(x/8,z/8,202)*1.2-pondDip(x,z);return Math.floor(17.6+n)}
+// A tavak sima, tál alakú mélyedések, amelyek közepe mindig a vízszint alá süllyed, így sosem maradnak "kiszáradva".
+function pondMask(x,z){let m=0;const gx=Math.floor(x/56),gz=Math.floor(z/56);
+ for(let a=gx-1;a<=gx+1;a++)for(let b=gz-1;b<=gz+1;b++){if(hash(a,b,500)>=.9)continue;
+  const cx=a*56+10+hash(a,b,501)*36,cz=b*56+10+hash(a,b,502)*36,r=(14+hash(a,b,503)*8)*1.5,d=Math.hypot(x-cx,z-cz)/r;
+  if(d<1){const v=1-d,s=v*v*(3-2*v);if(s>m)m=s}}
+ return m}
+function terrainHeight(x,z){const n=21.4+vnoise(x/48,z/48,200)*2.25+vnoise(x/20,z/20,201)*.8+vnoise(x/8,z/8,202)*.3,m=pondMask(x,z);return Math.floor(n+(SEA-3-n)*m)}
 // ---------- fák ----------
 function treeLimit(x,z){return .014+vnoise(x/70,z/70,301)*.05}
-function treeCand(x,z){return hash(x,z,1)<treeLimit(x,z)&&terrainHeight(x,z)>=SEA+2}
+function treeCand(x,z){return hash(x,z,1)<treeLimit(x,z)&&terrainHeight(x,z)>=SEA+1}
 function isTreeCell(x,z){
  if(!treeCand(x,z))return false;const own=hash(x,z,88);
  for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){if(!dx&&!dz)continue;const nx=x+dx,nz=z+dz;if(!treeCand(nx,nz))continue;
@@ -175,7 +171,7 @@ function buildChunk(cx,cz){
  const hm=new Int16Array(SZ*SZ);let minH=999,maxH=0;
  for(let lz=0;lz<SZ;lz++)for(let lx=0;lx<SZ;lx++){
   const h=terrainHeight(X0+lx,Z0+lz);hm[lz*SZ+lx]=h;if(h<minH)minH=h;if(h>maxH)maxH=h;
-  const sandy=h<=SEA;
+  const sandy=h<SEA||(h===SEA&&pondMask(X0+lx,Z0+lz)>0);
   for(let y=0;y<=h;y++)B[at(lx,y,lz)]=y===h?(sandy?SAND:GRASS):y>=h-3?(sandy?SAND:DIRT):STONE;
   for(let y=h+1;y<=SEA;y++)B[at(lx,y,lz)]=WATER;
  }
@@ -206,7 +202,7 @@ function buildChunk(cx,cz){
    if(hash(wx,wz,30)<.45&&(terrainHeight(wx+1,wz)<SEA||terrainHeight(wx-1,wz)<SEA||terrainHeight(wx,wz+1)<SEA||terrainHeight(wx,wz-1)<SEA)){
     const ch=1+Math.floor(hash(wx,wz,31)*3);for(let q=0;q<ch;q++)B[at(lx,h+1+q,lz)]=CANE}
    continue}
-  if(h<SEA+2)continue;
+  if(h<SEA+1)continue;
   const r=hash(wx,wz,20),tn=vnoise(wx/110,wz/110,310);
   if(r<.17)B[i]=(tn>.62&&hash(wx,wz,21)<.45)?FERN:TALLGRASS;
   else if(r<.181){const q=hash(wx,wz,22);B[i]=q<.34?DANDELION:q<.68?POPPY:q<.88?AZURE:ORCHID}
@@ -276,10 +272,11 @@ function updateChunks(){const pc=Math.floor(player.x/CHUNK)+','+Math.floor(playe
 // ---------- mozgás, ütközés (blokkrácson, automatikus lépcsőzés 1 blokkig) ----------
 const PR=.3;
 function standLevel(x,z){let m=0;for(let ix=Math.floor(x-PR);ix<=Math.floor(x+PR);ix++)for(let iz=Math.floor(z-PR);iz<=Math.floor(z+PR);iz++){const t=terrainHeight(ix,iz)+1;if(t>m)m=t}return m}
-function blockedAt(x,z,F){
- for(let ix=Math.floor(x-PR);ix<=Math.floor(x+PR);ix++)for(let iz=Math.floor(z-PR);iz<=Math.floor(z+PR);iz++){
-  const h=terrainHeight(ix,iz);if(h<SEA)return true;const top=h+1;if(top-F>1)return true;
-  const yMax=Math.max(top,F)+1;for(let y=top;y<=yMax;y++){const b=getBlock(ix,y,iz);if(b>=1&&b<=10)return true}}
+function blockedAt(x,z,F,ms=1){
+ const x0=Math.floor(x-PR),x1=Math.floor(x+PR),z0=Math.floor(z-PR),z1=Math.floor(z+PR);let G=0;
+ for(let ix=x0;ix<=x1;ix++)for(let iz=z0;iz<=z1;iz++){const h=terrainHeight(ix,iz);if(h<SEA)return true;if(h+1>G)G=h+1}
+ if(G-F>ms)return true;                       // túl magas lépcső
+ for(let ix=x0;ix<=x1;ix++)for(let iz=z0;iz<=z1;iz++)for(let y=G;y<=G+1;y++){const bl=getBlock(ix,y,iz);if(bl>=1&&bl<=10)return true}
  return false}
 function findSpawn(){
  for(let i=0;i<3000;i++){const a=i*2.399,r=Math.sqrt(i)*1.4,x=Math.floor(Math.cos(a)*r),z=Math.floor(Math.sin(a)*r);let ok=true;
@@ -318,8 +315,30 @@ function buildClouds(I,J){
   if(!has(i,j-1))q([[x1,0,z],[x,0,z],[x,TH,z],[x1,TH,z]],.8)}
  const g=mkGeo(buf);if(!g){cloudMesh=null;return}cloudMesh=new THREE.Mesh(g,cloudMat);cloudMesh.renderOrder=3;cloudMesh.frustumCulled=false;scene.add(cloudMesh)}
 
+// ---------- madarak: blokkos, Minecraft-modell stílusú, pixeles tollazattal ----------
+const birdCanvas=document.createElement('canvas');birdCanvas.width=birdCanvas.height=8;
+{const g=birdCanvas.getContext('2d'),R=rng(99),pal=['#4a4a52','#55555e','#3f3f47','#5e5e68','#35353c'];for(let y=0;y<8;y++)for(let x=0;x<8;x++){g.fillStyle=pick(R,pal);g.fillRect(x,y,1,1)}}
+const birdTex=new THREE.CanvasTexture(birdCanvas);birdTex.magFilter=birdTex.minFilter=THREE.NearestFilter;birdTex.generateMipmaps=false;
+const FSH=[.6,.6,1,.5,.8,.8]; // lapok árnyalása, mint a blokkoknál
+const featherMats=FSH.map(v=>new THREE.MeshBasicMaterial({map:birdTex,color:new THREE.Color(v,v,v)}));
+const beakMats=FSH.map(v=>new THREE.MeshBasicMaterial({color:new THREE.Color(.92*v,.62*v,.16*v)}));
+function bbox(w,h,d,mats,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mats);m.position.set(x,y,z);return m}
+function makeBird(){
+ const g=new THREE.Group();
+ g.add(bbox(.26,.22,.55,featherMats,0,0,0),bbox(.2,.2,.2,featherMats,0,.1,.34),bbox(.07,.06,.12,beakMats,0,.07,.5),bbox(.16,.03,.24,featherMats,0,.02,-.38));
+ const wl=new THREE.Group(),wr=new THREE.Group();wl.position.set(.13,.09,0);wr.position.set(-.13,.09,0);
+ wl.add(bbox(.52,.03,.3,featherMats,.26,0,0));wr.add(bbox(.52,.03,.3,featherMats,-.26,0,0));g.add(wl,wr);
+ g.scale.setScalar(1.56);g.rotation.order='YXZ';g.userData={wl,wr};scene.add(g);return g}
+const birds=[{m:makeBird(),R:19,dir:1,ph:0,alt:8},{m:makeBird(),R:27,dir:-1,ph:2.6,alt:12}];
+function updateBirds(now){const t=now*.001;
+ birds.forEach((b,i)=>{const th=b.dir*(t*(4.6/b.R))+b.ph,m=b.m;
+  m.position.set(player.x+Math.cos(th)*b.R,camY+b.alt+Math.sin(t*.6+i*2)*1.4,player.z+Math.sin(th)*b.R);
+  m.rotation.y=Math.atan2(-Math.sin(th)*b.dir,Math.cos(th)*b.dir);
+  const amp=Math.max(0,Math.min(1,(Math.sin(t*.45+i*2)+.35)*2)),a=Math.sin(t*13+i)*.75*amp;
+  m.userData.wl.rotation.z=a;m.userData.wr.rotation.z=-a})}
+
 // ---------- vezérlés (változatlan) ----------
-let last=performance.now(),look=null,drift=0;
+let last=performance.now(),look=null,drift=0,stuckT=0;
 function setAction(name,value,el){actions[name]=value;if(el)el.classList.toggle('down',value)}
 document.querySelectorAll('.key').forEach(el=>{const a=el.dataset.action;el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);setAction(a,true,el)});for(const ev of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(ev,()=>setAction(a,false,el))});
 document.getElementById('resetView').addEventListener('pointerdown',e=>{e.preventDefault();player.lookYaw=0;player.pitch=0});
@@ -330,11 +349,13 @@ function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last
  if(actions.turnLeft)player.heading+=1.55*dt;if(actions.turnRight)player.heading-=1.55*dt;
  const move=(actions.forward?1:0)-(actions.backward?1:0);
  if(move){const distance=move*3.25*dt,steps=Math.max(1,Math.ceil(Math.abs(distance)/.07));
-  const sx=-Math.sin(player.heading)*distance/steps,sz=-Math.cos(player.heading)*distance/steps;
+  const sx=-Math.sin(player.heading)*distance/steps,sz=-Math.cos(player.heading)*distance/steps,bx=player.x,bz=player.z,ms=stuckT>1?3:1;
   for(let s=0;s<steps;s++){const nx=player.x+sx,nz=player.z+sz;
-   if(!blockedAt(nx,nz,player.F)){player.x=nx;player.z=nz}
-   else{if(!blockedAt(nx,player.z,player.F))player.x=nx;if(!blockedAt(player.x,nz,player.F))player.z=nz}
-   player.F=standLevel(player.x,player.z)}}
+   if(!blockedAt(nx,nz,player.F,ms)){player.x=nx;player.z=nz}
+   else{if(!blockedAt(nx,player.z,player.F,ms))player.x=nx;if(!blockedAt(player.x,nz,player.F,ms))player.z=nz}
+   player.F=standLevel(player.x,player.z)}
+  stuckT=(Math.abs(player.x-bx)+Math.abs(player.z-bz)<1e-5)?stuckT+dt:0;
+ }else stuckT=0;
  updateChunks();
  const target=player.F+1.62;camY+=(target-camY)*Math.min(1,dt*14);
  camera.position.set(player.x,camY,player.z);camera.rotation.order='YXZ';camera.rotation.y=player.heading+player.lookYaw;camera.rotation.x=player.pitch;
@@ -342,6 +363,7 @@ function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last
  drift+=dt*.9;const I=Math.floor((player.x-drift)/CELL),J=Math.floor(player.z/CELL);
  if(I!==cloudI||J!==cloudJ){cloudI=I;cloudJ=J;buildClouds(I,J)}
  if(cloudMesh)cloudMesh.position.set(I*CELL+drift,CLOUD_Y,J*CELL);
+ updateBirds(now);
  waterTex.offset.x=(now*.00002)%1;waterTex.offset.y=(now*.000012)%1;
  renderer.render(scene,camera)}
 requestAnimationFrame(animate);
