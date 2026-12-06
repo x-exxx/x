@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#8fc9ed">
+<title>Freedom</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd2f2;touch-action:none;font-family:system-ui,sans-serif}
+#world{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#controls{position:fixed;left:50%;bottom:max(15px,env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;grid-template-columns:repeat(3,clamp(48px,7.2vw,66px));grid-template-rows:repeat(2,clamp(48px,7.2vw,66px));gap:7px;z-index:5;user-select:none;-webkit-user-select:none;touch-action:none}
+.key{display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.82);border-radius:10px;background:rgba(35,47,44,.58);box-shadow:0 3px 8px #0005,inset 0 1px 0 #ffffff45;color:white;font-size:clamp(25px,4vw,34px);font-weight:750;line-height:1;touch-action:none;backdrop-filter:blur(3px)}
+.key:active,.key.down{background:rgba(82,113,83,.86);transform:translateY(1px)}
+#up{grid-column:2;grid-row:1}#left{grid-column:1;grid-row:2}#down{grid-column:2;grid-row:2}#right{grid-column:3;grid-row:2}
+@media(pointer:fine){#controls{grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,54px);gap:6px;bottom:14px}.key{font-size:29px}}
+</style>
+</head>
+<body>
+<canvas id="world"></canvas>
+<div id="controls" aria-label="Irányítás">
+ <div class="key" id="up" data-action="forward">↑</div><div class="key" id="left" data-action="turnLeft">←</div><div class="key" id="down" data-action="backward">↓</div><div class="key" id="right" data-action="turnRight">→</div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+// FREEDOM – eredeti, voxel/pixelgrafikás erdei világ
+const canvas=document.getElementById('world');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.35));renderer.setSize(innerWidth,innerHeight,false);
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NoToneMapping;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x78d2ff); scene.fog=new THREE.Fog(0xa6e3ff,115,205); // élénk, tiszta nappali égbolt
+const camera=new THREE.PerspectiveCamera(73,innerWidth/innerHeight,.1,190);scene.add(camera);
+scene.add(new THREE.HemisphereLight(0xe4f7ff,0x718b45,1.9));
+const sun=new THREE.DirectionalLight(0xfff4d6,1.55);sun.position.set(-45,85,32);scene.add(sun);
+
+let seed=Math.floor(Math.random()*1e9);
+function hash(x,z,s=0){let n=Math.imul(x|0,374761393)+Math.imul(z|0,668265263)+Math.imul((seed+s)|0,1442695041);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295}
+function pixelTexture(base,spots,seedN=1,side=false){const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,16,16);for(let i=0;i<58;i++){const x=(i*7+seedN*3)%16,y=(i*11+seedN*5)%16;g.fillStyle=spots[i%spots.length];g.fillRect(x,y,1+(i%5===0?1:0),1+(i%7===0?1:0))}if(side){g.fillStyle='#477b32';g.fillRect(0,0,16,3);g.fillStyle='#6b9b42';g.fillRect(0,3,16,1)}const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;t.colorSpace=THREE.SRGBColorSpace;t.generateMipmaps=false;return t}
+function mat(color,rough=1){return new THREE.MeshLambertMaterial({color,roughness:rough})}
+const tex={
+ grassTop:pixelTexture('#67c844',['#9be85b','#4eae35','#b1ef68','#5bb63a','#78d64a','#3e9b38'],2),grassAltTop:pixelTexture('#78b94b',['#a0d46a','#639b3c','#b2d77a','#547f39','#8bc45b'],27),grassDarkTop:pixelTexture('#567d3c',['#789b4b','#456a35','#8a9b50','#6c813d','#a0a65a'],28),grassSide:pixelTexture('#855334',['#a16a3d','#71452b','#bd8050','#795034','#98613a'],4,true),
+ dirt:pixelTexture('#79583e',['#8b6746','#68482f','#98734d','#735033'],5),dirtDark:pixelTexture('#594536',['#71543b','#493729','#806044','#60452f'],29),
+ bark:pixelTexture('#795033',['#94613a','#5e3c28','#a16b40','#68432c'],6),barkLight:pixelTexture('#a47a4e',['#b78d5b','#89613e','#c29a66'],7),
+ oak:pixelTexture('#278c35',['#56b83c','#23752b','#70c947','#328b30','#3da33a'],8),oak2:pixelTexture('#3ca545',['#7bd64e','#348c32','#94e05a','#4eae3a'],9),
+ birch:pixelTexture('#e1dfc8',['#333b32','#f0edda','#a7aa91'],10),pine:pixelTexture('#246c37',['#45a34d','#1b5832','#60b85a','#2e8240'],11),
+ stone:pixelTexture('#858b87',['#a0a49b','#6c746f','#b0b0a4','#737a76'],12),moss:pixelTexture('#557e3b',['#6b9448','#426c32','#83a653'],13),
+ flowerPink:pixelTexture('#e7a4c6',['#fff0f4','#c96d9d','#f7c4d9'],14),flowerYellow:pixelTexture('#e7c84c',['#fff08a','#c39b28','#f6df68'],15),flowerBlue:pixelTexture('#8caee0',['#c8d8ff','#6688c7','#e2e8ff'],16),
+ water:pixelTexture('#159fc4',['#65e4df','#168bb8','#9af0dc','#278fb0','#42cbd0','#397fca'],17),leaf:pixelTexture('#3b8138',['#579b43','#2e6d32','#6ba94a'],18),white:pixelTexture('#e5e1ca',['#fff9e7','#aaa995','#d0d0bd'],19),
+birchLeaf:pixelTexture('#609b43',['#7caf4e','#4e8738','#8abd59','#397431'],20),
+fern:pixelTexture('#397d38',['#5ba44a','#2e6a32','#76ad4e'],21),
+reed:pixelTexture('#578c45',['#7ba85a','#3e713b','#9bb86a'],22),
+mushroom:pixelTexture('#d5c6a9',['#e8dfc9','#ad5542','#f1e7d0'],23),
+cherry:pixelTexture('#e98dbb',['#ffc3df','#d96da8','#f6a8ce','#b95d91','#ffe0ee'],24),
+maple:pixelTexture('#54a83d',['#7bd64e','#348c32','#a0e65b','#e7c84c','#d98a39'],25),
+flowerTree:pixelTexture('#f3a5c9',['#ffd6e8','#e87eae','#f8c1da','#d86c9f'],26),
+jacaranda:pixelTexture('#8064bd',['#b49ae8','#6b55a8','#d0b8f5','#9277d0','#5b4b99'],30)
+};
+const M={grassTop:new THREE.MeshLambertMaterial({map:tex.grassTop}),grassAltTop:new THREE.MeshLambertMaterial({map:tex.grassAltTop}),grassDarkTop:new THREE.MeshLambertMaterial({map:tex.grassDarkTop}),grassSide:new THREE.MeshLambertMaterial({map:tex.grassSide}),dirt:new THREE.MeshLambertMaterial({map:tex.dirt}),dirtDark:new THREE.MeshLambertMaterial({map:tex.dirtDark}),bark:new THREE.MeshLambertMaterial({map:tex.bark}),barkLight:new THREE.MeshLambertMaterial({map:tex.barkLight}),oak:new THREE.MeshLambertMaterial({map:tex.oak}),oak2:new THREE.MeshLambertMaterial({map:tex.oak2}),birch:new THREE.MeshLambertMaterial({map:tex.birch}),pine:new THREE.MeshLambertMaterial({map:tex.pine}),stone:new THREE.MeshLambertMaterial({map:tex.stone}),moss:new THREE.MeshLambertMaterial({map:tex.moss}),pink:new THREE.MeshLambertMaterial({map:tex.flowerPink}),yellow:new THREE.MeshLambertMaterial({map:tex.flowerYellow}),blue:new THREE.MeshLambertMaterial({map:tex.flowerBlue}),water:new THREE.MeshLambertMaterial({map:tex.water,transparent:false}),leaf:new THREE.MeshLambertMaterial({map:tex.leaf}),white:new THREE.MeshLambertMaterial({map:tex.white}),
+birchLeaf:new THREE.MeshLambertMaterial({map:tex.birchLeaf}),
+fern:new THREE.MeshLambertMaterial({map:tex.fern}),
+reed:new THREE.MeshLambertMaterial({map:tex.reed}),
+mushroom:new THREE.MeshLambertMaterial({map:tex.mushroom}),
+cherry:new THREE.MeshLambertMaterial({map:tex.cherry}),maple:new THREE.MeshLambertMaterial({map:tex.maple}),flowerTree:new THREE.MeshLambertMaterial({map:tex.flowerTree}),jacaranda:new THREE.MeshLambertMaterial({map:tex.jacaranda})};
+tex.water.wrapS=THREE.RepeatWrapping;tex.water.wrapT=THREE.RepeatWrapping;
+const blockGeo=new THREE.BoxGeometry(1,1,1);
+const grassBlockMaterials=[M.grassSide,M.grassSide,M.grassTop,M.dirt,M.grassSide,M.grassSide];
+const grassBlockMaterialsAlt=[M.grassSide,M.grassSide,M.grassAltTop,M.dirt,M.grassSide,M.grassSide];
+const grassBlockMaterialsDark=[M.grassSide,M.grassSide,M.grassDarkTop,M.dirtDark,M.grassSide,M.grassSide];
+const CHUNK=16,VIEW=3,chunks=new Map();
+const player={x:0,z:0,heading:0,lookYaw:0,pitch:0};
+const actions={forward:false,backward:false,turnLeft:false,turnRight:false};
+const waterLevel=1.0;
+function terrainHeight(x,z){const v=Math.sin(x*.055)*.62+Math.cos(z*.052)*.48+Math.sin((x+z)*.027)*.42+Math.cos((x-z)*.021)*.30;return Math.max(0,Math.min(1,Math.floor((v+1.05)*.58)))}
+function smoothTerrainHeight(x,z){
+ const x0=Math.floor(x),z0=Math.floor(z),fx=x-x0,fz=z-z0;
+ const a=terrainHeight(x0,z0),b=terrainHeight(x0+1,z0),c=terrainHeight(x0,z0+1),d=terrainHeight(x0+1,z0+1);
+ return (a*(1-fx)+b*fx)*(1-fz)+(c*(1-fx)+d*fx)*fz;
+}
+function pondAt(x,z){
+ const gx=Math.floor(x/48),gz=Math.floor(z/48);
+ for(let a=gx-1;a<=gx+1;a++)for(let b=gz-1;b<=gz+1;b++){
+  const guaranteed=(a===0&&b===0),r=hash(a,b,500);
+  if(guaranteed||r<.48){
+   const cx=guaranteed?18:a*48+Math.floor(hash(a,b,501)*30)+9;
+   const cz=guaranteed?18:b*48+Math.floor(hash(a,b,502)*30)+9;
+   const rx=guaranteed?7:6+Math.floor(hash(a,b,503)*3),rz=guaranteed?8:6+Math.floor(hash(a,b,504)*3);
+   const dx=(x-cx)/rx,dz=(z-cz)/rz;
+   if(dx*dx+dz*dz<1)return {cx,cz,rx,rz};
+  }
+ }
+ return null;
+}
+function addInst(group,geometry,material,arr){if(!arr.length)return;const mesh=new THREE.InstancedMesh(geometry,material,arr.length);const d=new THREE.Object3D();for(let i=0;i<arr.length;i++){const o=arr[i];d.position.set(o.x,o.y,o.z);d.rotation.set(o.rx||0,o.ry||0,o.rz||0);d.scale.set(o.sx??1,o.sy??1,o.sz??1);d.updateMatrix();mesh.setMatrixAt(i,d.matrix)}mesh.instanceMatrix.needsUpdate=true;mesh.frustumCulled=true;group.add(mesh)}
+function addCube(arr,x,y,z,sx=1,sy=1,sz=1,ry=0){arr.push({x,y,z,sx,sy,sz,ry})}
+function makeChunk(cx,cz){
+ const group=new THREE.Group(),A={};for(const k of Object.keys(M))A[k]=[];const obstacle=[];
+ for(let lx=0;lx<CHUNK;lx++)for(let lz=0;lz<CHUNK;lz++){
+  const x=cx*CHUNK+lx,z=cz*CHUNK+lz,h=terrainHeight(x,z),pond=pondAt(x,z);
+  if(pond){
+   // A level pond: the water surface sits exactly at the normal ground-top level.
+   // A shallow earthen bed supports the water; no raised basin walls are created.
+   addCube(A.dirtDark,x+.5,-1.22,z+.5,1,.44,1);
+   addCube(A.water,x+.5,0,z+.5,1,2,1);
+   continue;
+  }
+  for(let yy=h-2;yy<=h;yy++){if(yy===h){const groundRoll=hash(x,z,70);const topMat=groundRoll>.91?'dirtDark':groundRoll>.73?'grassDarkTop':groundRoll>.43?'grassAltTop':'grassTop';addCube(A[topMat],x+.5,yy+.5,z+.5)}else addCube(A.dirt,x+.5,yy+.5,z+.5)}
+  const r=hash(x,z,1),type=hash(x,z,2),scale=.82+hash(x,z,3)*.65;
+  const treeLimit=.012+hash(Math.floor(x/8),Math.floor(z/8),31)*.030;
+  // Trees, stones, logs, stumps and shrubs use the same deterministic
+  // classification in the collision routine below.
+  if(r<treeLimit && Math.hypot(x+.5,z+.5)>10){
+   const y=h+1,kind=type<.24?'oak':type<.46?'birch':type<.69?'pine':type<.80?'cherry':type<.88?'jacaranda':'maple';
+   const trunkMat=kind==='birch'?'birch':'bark';
+   obstacle.push({x:x+.5,z:z+.5,r:.43*scale});
+   const trunkH=Math.max(3,Math.round(3.2*scale));
+   for(let t=0;t<trunkH;t++)addCube(A[trunkMat],x+.5,y+t+.5,z+.5,.72*scale,1,.72*scale);
+   if(kind==='oak'){
+    const cy=y+3.1*scale,shape=hash(x,z,44);
+    for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){
+     const edge=Math.abs(dx)+Math.abs(dz);
+     if(edge<6&&hash(x+dx,z+dz,40)>.10){
+      const yy=cy+(hash(x+dx,z+dz,41)>.70?1:0);
+      const width=(shape>.5?.92:1.04)*scale;
+      addCube(A[hash(x+dx,z+dz,42)>.5?'oak':'oak2'],x+.5+dx*.78,yy,z+.5+dz*.78,width,.88*scale,width);
+     }
+    }
+    addCube(A.oak2,x+.5,cy+1.05,z+.5,1.1*scale,.9*scale,1.1*scale);
+   }else if(kind==='birch'){
+    const cy=y+3.1*scale;
+    for(let layer=0;layer<3;layer++){
+     const rad=layer===1?1.18:.82;
+     for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)
+      if(Math.abs(dx)+Math.abs(dz)<=2)addCube(A.birchLeaf,x+.5+dx*rad*.72,cy+layer*.65,z+.5+dz*rad*.72,.92*scale,.82*scale,.92*scale);
+    }
+   }else if(kind==='pine'){
+    const cy=y+2.6*scale;
+    for(let layer=0;layer<4;layer++){
+     const rad=(2.25-layer*.48)*scale;
+     for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)
+      if(Math.max(Math.abs(dx),Math.abs(dz))<=Math.ceil(rad/1.15))addCube(A.pine,x+.5+dx*.65,cy+layer*.72,z+.5+dz*.65,.82*scale,.82*scale,.82*scale);
+    }
+   }else{
+    // Broad, irregular flowering/maple crowns with several pixel shades.
+    const cy=y+3.05*scale, crown=kind==='cherry'?'cherry':kind==='jacaranda'?'jacaranda':'maple';
+    for(let layer=0;layer<4;layer++)for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){
+     const edge=Math.abs(dx)+Math.abs(dz);
+     if(edge<=4 && hash(x+dx,z+dz,47+layer)>.12){
+      const yy=cy+(layer-1.5)*.62+(hash(x+dx,z+dz,48)*.35);
+      const shade=hash(x+dx,z+dz,49)>.52?crown:(crown==='cherry'?'flowerTree':crown==='jacaranda'?'birchLeaf':'oak2');
+      addCube(A[shade],x+.5+dx*.72,yy,z+.5+dz*.72,.88*scale,.78*scale,.88*scale);
+     }
+    }
+    addCube(A[crown],x+.5,cy+.35,z+.5,1.05*scale,.82*scale,1.05*scale);
+   }
+  }else if(r<treeLimit+.014 && Math.hypot(x+.5,z+.5)>10){
+   const sz=.55+hash(x,z,4)*.85;
+   addCube(A.stone,x+.5,h+sz*.28,z+.5,sz,sz*.62,sz*.9,hash(x,z,5));
+   if(hash(x,z,6)>.38)addCube(A.moss,x+.5,h+sz*.62,z+.5,sz*.5,.16,sz*.5);
+  }else if(r<treeLimit+.024 && Math.hypot(x+.5,z+.5)>10){
+   const len=2+Math.floor(hash(x,z,9)*2),rot=hash(x,z,10)>.5?Math.PI/2:0;
+   addCube(A.bark,x+.5,h+.42,z+.5,len,.72,.72,rot);
+   addCube(A.barkLight,x+.5,h+.82,z+.5,len*.55,.12,.55,rot);
+  }else if(r<treeLimit+.030 && Math.hypot(x+.5,z+.5)>10){
+   addCube(A.bark,x+.5,h+.38,z+.5,.85,.75,.85);
+   addCube(A.barkLight,x+.5,h+.78,z+.5,.56,.12,.56);
+   addCube(A.moss,x+.5,h+.83,z+.5,.42,.08,.42);
+  }else if(false && r<treeLimit+.050 && Math.hypot(x+.5,z+.5)>10){
+   for(let q=0;q<5;q++){
+    const dx=(hash(x+q,z,12)-.5)*1.25,dz=(hash(x,z+q,13)-.5)*1.25;
+    addCube(A.leaf,x+.5+dx,h+.45+hash(x+q,z+q,14)*.3,z+.5+dz,.65,.65,.65);
+   }
+  }
+  // Ground cover: short grass, fern fans, flowers and mushrooms.
+  if(hash(x,z,20)>.68){
+   for(let q=0;q<3;q++)addCube(A.leaf,x+.25+hash(x,z+q,21)*.5,h+.35,z+.25+hash(x+q,z,22)*.5,.12,.72,.12,hash(x,z,q)*.8);
+  }
+  if(hash(x,z,27)>.966){
+   for(let q=0;q<5;q++){
+    const dx=(q-2)*.17,lean=(hash(x+q,z,28)-.5)*.24;
+    addCube(A.fern,x+.5+dx,h+.48+Math.abs(q-2)*.07,z+.5+lean,.13,.78-Math.abs(q-2)*.09,.16,lean*2);
+   }
+  }
+  if(hash(x,z,23)>.976){
+   const fm=hash(x,z,24)>.66?'blue':hash(x,z,24)>.33?'yellow':'pink';
+   addCube(A[fm],x+.5,h+.62,z+.5,.22,.22,.22);
+   addCube(A.leaf,x+.5,h+.28,z+.5,.09,.48,.09);
+  }
+  if(hash(x,z,25)>.988){
+   addCube(A.mushroom,x+.5,h+.22,z+.5,.16,.34,.16);
+   addCube(A.pink,x+.5,h+.43,z+.5,.4,.18,.4);
+  }
+  if(hash(x,z,26)>.976)addCube(A.moss,x+.5,h+.08,z+.5,.75,.12,.75);
+  // Shoreline details: sparse reeds, low plants and stones, never a solid barrier.
+  const shore=!!(pondAt(x+1,z)||pondAt(x-1,z)||pondAt(x,z+1)||pondAt(x,z-1));
+  if(shore&&hash(x,z,60)>.50){
+   if(hash(x,z,61)>.48){
+    for(let q=0;q<2;q++)addCube(A.reed,x+.35+q*.28,h+.62,z+.5,.11,1.15,.11,(q-.5)*.18);
+   }else{
+    addCube(A.stone,x+.5,h+.22,z+.5,.48,.42,.55,hash(x,z,62));
+    if(hash(x,z,63)>.45)addCube(A.moss,x+.5,h+.46,z+.5,.32,.12,.34);
+   }
+  }
+ }
+ addInst(group,blockGeo,M.dirt,A.dirt);
+ addInst(group,blockGeo,grassBlockMaterials,A.grassTop);
+ addInst(group,blockGeo,grassBlockMaterialsAlt,A.grassAltTop);
+ addInst(group,blockGeo,grassBlockMaterialsDark,A.grassDarkTop);
+ addInst(group,blockGeo,M.dirtDark,A.dirtDark);
+ for(const k of ['bark','barkLight','oak','oak2','birch','birchLeaf','pine','stone','moss','pink','yellow','blue','leaf','water','fern','reed','mushroom','cherry','maple','flowerTree','jacaranda'])addInst(group,blockGeo,M[k],A[k]);
+ scene.add(group);return {group,obstacle};
+}
+function updateChunks(){const px=Math.floor(player.x/CHUNK),pz=Math.floor(player.z/CHUNK);for(let x=px-VIEW;x<=px+VIEW;x++)for(let z=pz-VIEW;z<=pz+VIEW;z++){const k=x+','+z;if(!chunks.has(k))chunks.set(k,makeChunk(x,z))}for(const [k,c] of chunks){const [x,z]=k.split(',').map(Number);if(Math.abs(x-px)>VIEW||Math.abs(z-pz)>VIEW){scene.remove(c.group);c.group.traverse(o=>{if(o.isInstancedMesh)o.dispose()});chunks.delete(k)}}}
+function collides(nx,nz){
+ // Collision uses the same deterministic cell classification as world generation.
+ // The player's radius is accounted for geometrically, avoiding oversized sample rings.
+ const pr=.13;
+ // Water: test the center and a compact ring so the player cannot step into the shore.
+ const waterSamples=[[0,0],[pr,0],[-pr,0],[0,pr],[0,-pr],
+  [pr*.707,pr*.707],[pr*.707,-pr*.707],[-pr*.707,pr*.707],[-pr*.707,-pr*.707]];
+ for(const [ox,oz] of waterSamples) if(pondAt(nx+ox,nz+oz)) return true;
+
+ const gx=Math.floor(nx),gz=Math.floor(nz);
+ for(let x=gx-3;x<=gx+3;x++)for(let z=gz-3;z<=gz+3;z++){
+  const r=hash(x,z,1),scale=.82+hash(x,z,3)*.65;
+  const treeLimit=.012+hash(Math.floor(x/8),Math.floor(z/8),31)*.030;
+  const dx=nx-(x+.5),dz=nz-(z+.5),d2=dx*dx+dz*dz;
+
+  // Tree trunk: expand the visible square footprint by the player's radius.
+  // This avoids the oversized circular exclusion zone that blocked narrow gaps.
+  if(r<treeLimit && Math.hypot(x+.5,z+.5)>10){
+   const ex=Math.max(0,Math.abs(dx)-.34*scale);
+   const ez=Math.max(0,Math.abs(dz)-.34*scale);
+   if(ex*ex+ez*ez<pr*pr)return true;
+  }
+  // Rocks: use their actual rectangular footprint, expanded by the player radius.
+  else if(r<treeLimit+.014 && Math.hypot(x+.5,z+.5)>10){
+   const rock=.55+hash(x,z,4)*.85;
+   const ex=Math.max(0,Math.abs(dx)-rock*.5);
+   const ez=Math.max(0,Math.abs(dz)-rock*.45);
+   if(ex*ex+ez*ez<pr*pr)return true;
+  }
+  // Fallen log: oriented rectangle expanded by the player's radius.
+  else if(false && r<treeLimit+.024){
+   const len=2+Math.floor(hash(x,z,9)*2),rot=hash(x,z,10)>.5;
+   const along=rot?Math.abs(dz):Math.abs(dx),across=rot?Math.abs(dx):Math.abs(dz);
+   if(along<len*.5+pr&&across<.36+pr)return true;
+  }
+  // Stump: match the visible .85 by .85 cube.
+  else if(false && r<treeLimit+.030 && Math.hypot(x+.5,z+.5)>10){
+   const ex=Math.max(0,Math.abs(dx)-.425);
+   const ez=Math.max(0,Math.abs(dz)-.425);
+   if(ex*ex+ez*ez<pr*pr)return true;
+  }
+  // Bush cluster: test the actual five visible cubes rather than blocking a large
+  // invisible circle around the whole cluster.
+  else if(false && r<treeLimit+.050 && Math.hypot(x+.5,z+.5)>10){
+   for(let q=0;q<5;q++){
+    const bx=x+.5+(hash(x+q,z,12)-.5)*1.25;
+    const bz=z+.5+(hash(x,z+q,13)-.5)*1.25;
+    const ddx=Math.max(0,Math.abs(nx-bx)-.325);
+    const ddz=Math.max(0,Math.abs(nz-bz)-.325);
+    if(ddx*ddx+ddz*ddz<pr*pr)return true;
+   }
+  }
+ }
+ return false;
+}
+function safeSpawn(){for(let i=0;i<700;i++){const x=Math.floor(hash(i,19,90)*CHUNK*4-CHUNK*2),z=Math.floor(hash(i,37,91)*CHUNK*4-CHUNK*2),heading=hash(i,55,92)*Math.PI*2;let clear=!pondAt(x,z)&&!collides(x+.5,z+.5);for(let d=1;d<=4&&clear;d++){const fx=x+.5-Math.sin(heading)*d,fz=z+.5-Math.cos(heading)*d;if(pondAt(Math.floor(fx),Math.floor(fz))||collides(fx,fz))clear=false}if(clear){player.x=x+.5;player.z=z+.5;player.heading=heading;return}}player.x=.5;player.z=.5}
+player.x=.5;player.z=.5;player.heading=-Math.PI*.75;updateChunks();
+// Soft voxel clouds: fixed high above the forest, slowly drifting.
+const cloudMat=new THREE.MeshLambertMaterial({color:0xf5fbff});const clouds=[];
+for(let i=0;i<18;i++){const g=new THREE.Group();const x=(hash(i,8,700)-.5)*145,z=(hash(i,9,701)-.5)*145,y=30+hash(i,10,702)*12;for(let q=0;q<7;q++){const b=new THREE.Mesh(blockGeo,cloudMat);b.position.set((q-3)*1.8+(hash(i,q,703)-.5),hash(i,q,704)*1.2,((q%3)-1)*1.7);b.scale.set(2.4,1.15,2.1);g.add(b)}g.position.set(x,y,z);scene.add(g);clouds.push(g)}
+// Birds are the only wildlife in Freedom; ground animals are intentionally absent.
+const birds=[];
+for(let i=0;i<7;i++){
+ const flock=new THREE.Group(),birdMat=new THREE.MeshLambertMaterial({color:0x243b4a});
+ for(let j=0;j<3;j++){
+  const bird=new THREE.Group(),body=new THREE.Mesh(new THREE.BoxGeometry(.46,.17,.22),birdMat);
+  const wingL=new THREE.Mesh(new THREE.BoxGeometry(.42,.07,.27),birdMat),wingR=wingL.clone();
+  body.position.y=0;wingL.position.set(-.04,.04,.16);wingR.position.set(-.04,.04,-.16);
+  bird.add(body,wingL,wingR);bird.position.x=(j-1)*.7;flock.add(bird);
+  bird.userData={wingL,wingR,phase:j*.7};
+ }
+ const forwardX=-Math.sin(player.heading),forwardZ=-Math.cos(player.heading),sideX=Math.cos(player.heading),sideZ=-Math.sin(player.heading);
+ const ahead=11+hash(i,21,820)*15,side=(hash(i,23,822)-.5)*24;
+ flock.position.set(player.x+forwardX*ahead+sideX*side,9+hash(i,22,821)*4,player.z+forwardZ*ahead+sideZ*side);
+ scene.add(flock);birds.push(flock);
+}
+
+
+let last=performance.now(),look=null;
+function setAction(name,value,el){actions[name]=value;if(el)el.classList.toggle('down',value)}
+document.querySelectorAll('.key').forEach(el=>{const a=el.dataset.action;el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);setAction(a,true,el)});for(const ev of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(ev,()=>setAction(a,false,el))});
+const keyMap={ArrowUp:'forward',ArrowDown:'backward',ArrowLeft:'turnLeft',ArrowRight:'turnRight'};addEventListener('keydown',e=>{if(keyMap[e.key]){e.preventDefault();setAction(keyMap[e.key],true)}});addEventListener('keyup',e=>{if(keyMap[e.key]){e.preventDefault();setAction(keyMap[e.key],false)}});addEventListener('blur',()=>Object.keys(actions).forEach(a=>setAction(a,false)));
+canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;look={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!look||look.id!==e.pointerId)return;const dx=e.clientX-look.x,dy=e.clientY-look.y;player.lookYaw-=dx*.004;player.pitch=Math.max(-1.15,Math.min(1.15,player.pitch-dy*.0035));look.x=e.clientX;look.y=e.clientY});function endLook(e){if(look&&look.id===e.pointerId)look=null}canvas.addEventListener('pointerup',endLook);canvas.addEventListener('pointercancel',endLook);canvas.addEventListener('lostpointercapture',endLook);
+function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;if(actions.turnLeft)player.heading+=1.55*dt;if(actions.turnRight)player.heading-=1.55*dt;const move=(actions.forward?1:0)-(actions.backward?1:0);if(move){
+  const distance=move*3.25*dt,steps=Math.max(1,Math.ceil(Math.abs(distance)/.07));
+  const sx=-Math.sin(player.heading)*distance/steps,sz=-Math.cos(player.heading)*distance/steps;
+  for(let step=0;step<steps;step++){
+   const nx=player.x+sx,nz=player.z+sz;
+   if(!collides(nx,nz)){player.x=nx;player.z=nz;}
+   else{
+    if(!collides(nx,player.z))player.x=nx;
+    if(!collides(player.x,nz))player.z=nz;
+   }
+  }
+ }updateChunks();const ground=smoothTerrainHeight(player.x,player.z);camera.position.set(player.x,ground+1.8,player.z);camera.rotation.order='YXZ';camera.rotation.y=player.heading+player.lookYaw;camera.rotation.x=player.pitch;
+ for(const c of clouds){c.position.x+=dt*.32;if(c.position.x>90)c.position.x=-90}tex.water.offset.x=(now*.000025)%1;tex.water.offset.y=(now*.000014)%1;
+ for(const flock of birds){flock.position.x+=dt*1.05;flock.position.z+=dt*.28;flock.position.y+=Math.sin(now*.001+flock.position.z)*dt*.12;if(Math.hypot(flock.position.x-player.x,flock.position.z-player.z)>58){const fx=-Math.sin(player.heading),fz=-Math.cos(player.heading),sx=Math.cos(player.heading),sz=-Math.sin(player.heading);const ahead=12+Math.random()*16,side=(Math.random()-.5)*26;flock.position.set(player.x+fx*ahead+sx*side,10+Math.random()*3,player.z+fz*ahead+sz*side)}for(const bird of flock.children){const phase=now*.009+bird.userData.phase;bird.userData.wingL.rotation.z=Math.sin(phase)*.72;bird.userData.wingR.rotation.z=-Math.sin(phase)*.72;}}
+ renderer.render(scene,camera)}requestAnimationFrame(animate);
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.35));renderer.setSize(innerWidth,innerHeight,false)}addEventListener('resize',resize);addEventListener('orientationchange',resize);
+</script>
+</body></html>
