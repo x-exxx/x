@@ -8,22 +8,23 @@
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd2f2;touch-action:none;font-family:system-ui,sans-serif}
 #world{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#controls{position:fixed;left:50%;bottom:max(15px,env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;grid-template-columns:repeat(3,clamp(48px,7.2vw,66px));grid-template-rows:repeat(2,clamp(48px,7.2vw,66px));gap:7px;z-index:5;user-select:none;-webkit-user-select:none;touch-action:none}
+#controls{position:fixed;left:50%;bottom:max(15px,env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;grid-template-columns:repeat(5,clamp(48px,7.2vw,66px));grid-template-rows:repeat(2,clamp(48px,7.2vw,66px));gap:7px;z-index:5;user-select:none;-webkit-user-select:none;touch-action:none}
 .key{display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.82);border-radius:10px;background:rgba(35,47,44,.58);box-shadow:0 3px 8px #0005,inset 0 1px 0 #ffffff45;color:white;font-size:clamp(25px,4vw,34px);font-weight:750;line-height:1;touch-action:none;backdrop-filter:blur(3px)}
 .key:active,.key.down{background:rgba(82,113,83,.86);transform:translateY(1px)}
 #up{grid-column:2;grid-row:1}#left{grid-column:1;grid-row:2}#down{grid-column:2;grid-row:2}#right{grid-column:3;grid-row:2}
-@media(pointer:fine){#controls{grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,54px);gap:6px;bottom:14px}.key{font-size:29px}}
+#resetView{grid-column:5;grid-row:2;border-radius:50%;font-size:0}
+@media(pointer:fine){#controls{grid-template-columns:repeat(5,54px);grid-template-rows:repeat(2,54px);gap:6px;bottom:14px}.key{font-size:29px}}
 </style>
 </head>
 <body>
 <canvas id="world"></canvas>
 <div id="controls" aria-label="Irányítás">
- <div class="key" id="up" data-action="forward">↑</div><div class="key" id="left" data-action="turnLeft">←</div><div class="key" id="down" data-action="backward">↓</div><div class="key" id="right" data-action="turnRight">→</div>
+ <div class="key" id="up" data-action="forward">↑</div><div class="key" id="left" data-action="turnLeft">←</div><div class="key" id="down" data-action="backward">↓</div><div class="key" id="right" data-action="turnRight">→</div><div class="key" id="resetView" aria-label="Nézet visszaállítása" title="Nézet visszaállítása"></div>
 </div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
-// FREEDOM – eredeti, voxel/pixelgrafikás erdei világ
+// FREEDOM – voxel/pixelgrafikás erdei világ, sűrűbb lombkoronákkal és javított akadályokkal
 const canvas=document.getElementById('world');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.35));renderer.setSize(innerWidth,innerHeight,false);
@@ -92,6 +93,20 @@ function pondAt(x,z){
 }
 function addInst(group,geometry,material,arr){if(!arr.length)return;const mesh=new THREE.InstancedMesh(geometry,material,arr.length);const d=new THREE.Object3D();for(let i=0;i<arr.length;i++){const o=arr[i];d.position.set(o.x,o.y,o.z);d.rotation.set(o.rx||0,o.ry||0,o.rz||0);d.scale.set(o.sx??1,o.sy??1,o.sz??1);d.updateMatrix();mesh.setMatrixAt(i,d.matrix)}mesh.instanceMatrix.needsUpdate=true;mesh.frustumCulled=true;group.add(mesh)}
 function addCube(arr,x,y,z,sx=1,sy=1,sz=1,ry=0){arr.push({x,y,z,sx,sy,sz,ry})}
+function treeLimitAt(x,z){return .012+hash(Math.floor(x/8),Math.floor(z/8),31)*.030}
+function isTreeCell(x,z){
+ if(Math.hypot(x+.5,z+.5)<=10 || hash(x,z,1)>=treeLimitAt(x,z))return false;
+ const own=hash(x,z,88);
+ // Keep trunks apart so neighboring trees cannot merge into a confusing multi-trunk shape.
+ for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){
+  if(dx===0&&dz===0)continue;
+  const nx=x+dx,nz=z+dz;
+  if(Math.hypot(nx+.5,nz+.5)<=10 || hash(nx,nz,1)>=treeLimitAt(nx,nz))continue;
+  const other=hash(nx,nz,88);
+  if(other>own || (other===own && (nx<x || (nx===x&&nz<z))))return false;
+ }
+ return true;
+}
 function makeChunk(cx,cz){
  const group=new THREE.Group(),A={};for(const k of Object.keys(M))A[k]=[];const obstacle=[];
  for(let lx=0;lx<CHUNK;lx++)for(let lz=0;lz<CHUNK;lz++){
@@ -103,64 +118,71 @@ function makeChunk(cx,cz){
    addCube(A.water,x+.5,0,z+.5,1,2,1);
    continue;
   }
-  for(let yy=h-2;yy<=h;yy++){if(yy===h){const groundRoll=hash(x,z,70);const topMat=groundRoll>.91?'dirtDark':groundRoll>.73?'grassDarkTop':groundRoll>.43?'grassAltTop':'grassTop';addCube(A[topMat],x+.5,yy+.5,z+.5)}else addCube(A.dirt,x+.5,yy+.5,z+.5)}
+  for(let yy=h-2;yy<=h;yy++){if(yy===h){const broad=hash(Math.floor(x/9),Math.floor(z/9),70),medium=hash(Math.floor(x/4),Math.floor(z/4),71),fine=hash(x,z,72);const groundRoll=broad*.52+medium*.33+fine*.15;const topMat=groundRoll>.79?'dirtDark':groundRoll>.59?'grassDarkTop':groundRoll>.34?'grassAltTop':'grassTop';addCube(A[topMat],x+.5,yy+.5,z+.5)}else addCube(A.dirt,x+.5,yy+.5,z+.5)}
   const r=hash(x,z,1),type=hash(x,z,2),scale=.82+hash(x,z,3)*.65;
   const treeLimit=.012+hash(Math.floor(x/8),Math.floor(z/8),31)*.030;
   // Trees, stones, logs, stumps and shrubs use the same deterministic
   // classification in the collision routine below.
-  if(r<treeLimit && Math.hypot(x+.5,z+.5)>10){
+  if(isTreeCell(x,z)){
    const y=h+1,kind=type<.24?'oak':type<.46?'birch':type<.69?'pine':type<.80?'cherry':type<.88?'jacaranda':'maple';
    const trunkMat=kind==='birch'?'birch':'bark';
    obstacle.push({x:x+.5,z:z+.5,r:.43*scale});
    const trunkH=Math.max(3,Math.round(3.2*scale));
-   for(let t=0;t<trunkH;t++)addCube(A[trunkMat],x+.5,y+t+.5,z+.5,.72*scale,1,.72*scale);
-   if(kind==='oak'){
-    const cy=y+3.1*scale,shape=hash(x,z,44);
-    for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){
-     const edge=Math.abs(dx)+Math.abs(dz);
-     if(edge<6&&hash(x+dx,z+dz,40)>.10){
-      const yy=cy+(hash(x+dx,z+dz,41)>.70?1:0);
-      const width=(shape>.5?.92:1.04)*scale;
-      addCube(A[hash(x+dx,z+dz,42)>.5?'oak':'oak2'],x+.5+dx*.78,yy,z+.5+dz*.78,width,.88*scale,width);
+   const trunkWidth=(.39+hash(x,z,45)*.38)*scale;
+   for(let t=0;t<trunkH;t++)addCube(A[trunkMat],x+.5,y+t+.5,z+.5,trunkWidth,1,trunkWidth);
+   if(kind==='pine'){
+    // Continuous stepped conifer crown. Each tier overlaps the one below it
+    // both vertically and horizontally, preventing detached-looking top pieces.
+    const cy=y+2.05*scale;
+    const tierRadii=[2.2,2.15,2.0,1.85,1.65,1.4,1.15,.9,.65,.4];
+    for(let layer=0;layer<tierRadii.length;layer++){
+     const radius=tierRadii[layer];
+     for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){
+      const edge=Math.max(Math.abs(dx),Math.abs(dz));
+      if(edge<=radius){
+       const width=(.88+hash(x+dx,z+dz,120+layer)*.06)*scale;
+       addCube(A.pine,x+.5+dx*.48,cy+layer*.38*scale,z+.5+dz*.48,width,.96*scale,width);
+      }
      }
     }
-    addCube(A.oak2,x+.5,cy+1.05,z+.5,1.1*scale,.9*scale,1.1*scale);
-   }else if(kind==='birch'){
-    const cy=y+3.1*scale;
-    for(let layer=0;layer<3;layer++){
-     const rad=layer===1?1.18:.82;
-     for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)
-      if(Math.abs(dx)+Math.abs(dz)<=2)addCube(A.birchLeaf,x+.5+dx*rad*.72,cy+layer*.65,z+.5+dz*rad*.72,.92*scale,.82*scale,.92*scale);
-    }
-   }else if(kind==='pine'){
-    const cy=y+2.6*scale;
-    for(let layer=0;layer<4;layer++){
-     const rad=(2.25-layer*.48)*scale;
-     for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)
-      if(Math.max(Math.abs(dx),Math.abs(dz))<=Math.ceil(rad/1.15))addCube(A.pine,x+.5+dx*.65,cy+layer*.72,z+.5+dz*.65,.82*scale,.82*scale,.82*scale);
+    // A connected central spine runs through the crown to its pointed tip.
+    for(let layer=0;layer<10;layer++){
+     addCube(A.pine,x+.5,cy+layer*.38*scale,z+.5,.78*scale,.98*scale,.78*scale);
     }
    }else{
-    // Broad, irregular flowering/maple crowns with several pixel shades.
-    const cy=y+3.05*scale, crown=kind==='cherry'?'cherry':kind==='jacaranda'?'jacaranda':'maple';
-    for(let layer=0;layer<4;layer++)for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){
-     const edge=Math.abs(dx)+Math.abs(dz);
-     if(edge<=4 && hash(x+dx,z+dz,47+layer)>.12){
-      const yy=cy+(layer-1.5)*.62+(hash(x+dx,z+dz,48)*.35);
-      const shade=hash(x+dx,z+dz,49)>.52?crown:(crown==='cherry'?'flowerTree':crown==='jacaranda'?'birchLeaf':'oak2');
-      addCube(A[shade],x+.5+dx*.72,yy,z+.5+dz*.72,.88*scale,.78*scale,.88*scale);
+    // Broadleaf canopy built from overlapping voxel clusters, not one large cube.
+    // Each layer has a stepped outline; adjacent cubes overlap to prevent floating gaps.
+    const cy=y+2.75*scale;
+    const radii=[2.05,2.15,1.72,1.12];
+    const main=kind==='birch'?'birchLeaf':kind==='cherry'?'cherry':kind==='jacaranda'?'jacaranda':kind==='maple'?'maple':'oak';
+    const alt=kind==='cherry'?'flowerTree':kind==='jacaranda'?'flowerTree':kind==='maple'?'oak2':'oak2';
+    for(let layer=0;layer<radii.length;layer++){
+     const radius=radii[layer];
+     for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){
+      if(Math.max(Math.abs(dx),Math.abs(dz))<=radius){
+       const yy=cy+layer*.55+(hash(x+dx,z+dz,130+layer)-.5)*.10;
+       const shade=hash(x+dx,z+dz,140+layer)>.58?main:alt;
+       const size=(.79+hash(x+dx,z+dz,150+layer)*.09)*scale;
+       addCube(A[shade],x+.5+dx*.55,yy,z+.5+dz*.55,size,.84*scale,size);
+      }
      }
     }
-    addCube(A[crown],x+.5,cy+.35,z+.5,1.05*scale,.82*scale,1.05*scale);
+    // Small side lobes break up the silhouette while staying connected to the crown.
+    for(let q=0;q<4;q++){
+     const a=q*Math.PI/2+.25;
+     addCube(A[main],x+.5+Math.cos(a)*1.12*scale,cy+.72*scale,z+.5+Math.sin(a)*1.12*scale,.92*scale,.78*scale,.92*scale);
+    }
+    addCube(A[main],x+.5,cy+2.05*scale,z+.5,.76*scale,.72*scale,.76*scale);
    }
-  }else if(r<treeLimit+.014 && Math.hypot(x+.5,z+.5)>10){
+  }else if(r>=treeLimit && r<treeLimit+.014 && Math.hypot(x+.5,z+.5)>10){
    const sz=.55+hash(x,z,4)*.85;
    addCube(A.stone,x+.5,h+sz*.28,z+.5,sz,sz*.62,sz*.9,hash(x,z,5));
    if(hash(x,z,6)>.38)addCube(A.moss,x+.5,h+sz*.62,z+.5,sz*.5,.16,sz*.5);
-  }else if(r<treeLimit+.024 && Math.hypot(x+.5,z+.5)>10){
+  }else if(r>=treeLimit+.014 && r<treeLimit+.024 && Math.hypot(x+.5,z+.5)>10){
    const len=2+Math.floor(hash(x,z,9)*2),rot=hash(x,z,10)>.5?Math.PI/2:0;
    addCube(A.bark,x+.5,h+.42,z+.5,len,.72,.72,rot);
    addCube(A.barkLight,x+.5,h+.82,z+.5,len*.55,.12,.55,rot);
-  }else if(r<treeLimit+.030 && Math.hypot(x+.5,z+.5)>10){
+  }else if(r>=treeLimit+.024 && r<treeLimit+.030 && Math.hypot(x+.5,z+.5)>10){
    addCube(A.bark,x+.5,h+.38,z+.5,.85,.75,.85);
    addCube(A.barkLight,x+.5,h+.78,z+.5,.56,.12,.56);
    addCube(A.moss,x+.5,h+.83,z+.5,.42,.08,.42);
@@ -172,18 +194,18 @@ function makeChunk(cx,cz){
   }
   // Ground cover: short grass, fern fans, flowers and mushrooms.
   if(hash(x,z,20)>.68){
-   for(let q=0;q<3;q++)addCube(A.leaf,x+.25+hash(x,z+q,21)*.5,h+.35,z+.25+hash(x+q,z,22)*.5,.12,.72,.12,hash(x,z,q)*.8);
+   for(let q=0;q<3;q++)addCube(A.leaf,x+.25+hash(x,z+q,21)*.5,h+.48,z+.25+hash(x+q,z,22)*.5,.12,.72,.12,hash(x,z,q)*.8);
   }
   if(hash(x,z,27)>.966){
    for(let q=0;q<5;q++){
     const dx=(q-2)*.17,lean=(hash(x+q,z,28)-.5)*.24;
-    addCube(A.fern,x+.5+dx,h+.48+Math.abs(q-2)*.07,z+.5+lean,.13,.78-Math.abs(q-2)*.09,.16,lean*2);
+    addCube(A.fern,x+.5+dx,h+.56+Math.abs(q-2)*.07,z+.5+lean,.13,.78-Math.abs(q-2)*.09,.16,lean*2);
    }
   }
   if(hash(x,z,23)>.976){
    const fm=hash(x,z,24)>.66?'blue':hash(x,z,24)>.33?'yellow':'pink';
-   addCube(A[fm],x+.5,h+.62,z+.5,.22,.22,.22);
-   addCube(A.leaf,x+.5,h+.28,z+.5,.09,.48,.09);
+   addCube(A[fm],x+.5,h+.70,z+.5,.22,.22,.22);
+   addCube(A.leaf,x+.5,h+.34,z+.5,.09,.48,.09);
   }
   if(hash(x,z,25)>.988){
    addCube(A.mushroom,x+.5,h+.22,z+.5,.16,.34,.16);
@@ -227,18 +249,14 @@ function collides(nx,nz){
 
   // Tree trunk: expand the visible square footprint by the player's radius.
   // This avoids the oversized circular exclusion zone that blocked narrow gaps.
-  if(r<treeLimit && Math.hypot(x+.5,z+.5)>10){
-   const ex=Math.max(0,Math.abs(dx)-.34*scale);
-   const ez=Math.max(0,Math.abs(dz)-.34*scale);
+  if(isTreeCell(x,z)){
+   const trunkWidth=(.39+hash(x,z,45)*.38)*scale;
+   const half=trunkWidth*.5;
+   const ex=Math.max(0,Math.abs(dx)-half);
+   const ez=Math.max(0,Math.abs(dz)-half);
    if(ex*ex+ez*ez<pr*pr)return true;
   }
-  // Rocks: use their actual rectangular footprint, expanded by the player radius.
-  else if(r<treeLimit+.014 && Math.hypot(x+.5,z+.5)>10){
-   const rock=.55+hash(x,z,4)*.85;
-   const ex=Math.max(0,Math.abs(dx)-rock*.5);
-   const ez=Math.max(0,Math.abs(dz)-rock*.45);
-   if(ex*ex+ez*ez<pr*pr)return true;
-  }
+  // Decorative stones and ground vegetation are pass-through; only tree trunks and water block walking.
   // Fallen log: oriented rectangle expanded by the player's radius.
   else if(false && r<treeLimit+.024){
    const len=2+Math.floor(hash(x,z,9)*2),rot=hash(x,z,10)>.5;
@@ -291,6 +309,7 @@ for(let i=0;i<7;i++){
 let last=performance.now(),look=null;
 function setAction(name,value,el){actions[name]=value;if(el)el.classList.toggle('down',value)}
 document.querySelectorAll('.key').forEach(el=>{const a=el.dataset.action;el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);setAction(a,true,el)});for(const ev of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(ev,()=>setAction(a,false,el))});
+document.getElementById('resetView').addEventListener('pointerdown',e=>{e.preventDefault();player.lookYaw=0;player.pitch=0});
 const keyMap={ArrowUp:'forward',ArrowDown:'backward',ArrowLeft:'turnLeft',ArrowRight:'turnRight'};addEventListener('keydown',e=>{if(keyMap[e.key]){e.preventDefault();setAction(keyMap[e.key],true)}});addEventListener('keyup',e=>{if(keyMap[e.key]){e.preventDefault();setAction(keyMap[e.key],false)}});addEventListener('blur',()=>Object.keys(actions).forEach(a=>setAction(a,false)));
 canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;look={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!look||look.id!==e.pointerId)return;const dx=e.clientX-look.x,dy=e.clientY-look.y;player.lookYaw-=dx*.004;player.pitch=Math.max(-1.15,Math.min(1.15,player.pitch-dy*.0035));look.x=e.clientX;look.y=e.clientY});function endLook(e){if(look&&look.id===e.pointerId)look=null}canvas.addEventListener('pointerup',endLook);canvas.addEventListener('pointercancel',endLook);canvas.addEventListener('lostpointercapture',endLook);
 function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;if(actions.turnLeft)player.heading+=1.55*dt;if(actions.turnRight)player.heading-=1.55*dt;const move=(actions.forward?1:0)-(actions.backward?1:0);if(move){
