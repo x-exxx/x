@@ -586,6 +586,105 @@ header {
   }
 }
 
+/* Telefon fekvő helyzetben: az asztal balra, a vezérlők jobbra kerülnek,
+   így minden egy képernyőn belül marad. */
+@media (max-height:650px) and (orientation:landscape) and (min-width:560px) {
+  #game {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(250px,36%);
+    grid-template-rows:auto auto 1fr;
+    column-gap:8px;
+    row-gap:5px;
+    align-content:start;
+  }
+
+  header {
+    grid-column:1 / -1;
+  }
+
+  .table {
+    grid-column:1;
+    grid-row:2 / 4;
+    min-height:0;
+  }
+
+  .controls {
+    grid-column:2;
+    grid-row:2;
+    grid-template-columns:1fr;
+  }
+
+  #game > .panel {
+    grid-column:2;
+    grid-row:3;
+  }
+
+  .panel-title {
+    display:none;
+  }
+
+  .action-buttons {
+    margin-top:0;
+  }
+
+  .action-buttons button {
+    min-width:70px;
+  }
+
+  .stat strong {
+    font-size:17px;
+  }
+
+  .rules-button {
+    padding:5px 12px;
+  }
+
+  .card {
+    width:42px;
+    padding:2px 3px;
+    border-radius:5px;
+  }
+
+  .card .corner {
+    font-size:11px;
+  }
+
+  .card .center {
+    font-size:19px;
+  }
+
+  .card.back:after {
+    font-size:20px;
+  }
+
+  .cards {
+    min-height:66px;
+    gap:3px;
+  }
+
+  .message {
+    min-height:22px;
+    font-size:15px;
+  }
+
+  .score,
+  .hand-info,
+  .hand-result {
+    margin:1px 0;
+    min-height:0;
+    font-size:11px;
+  }
+
+  .player-hand {
+    min-width:0;
+    padding:2px 5px;
+  }
+
+  .hands-area {
+    gap:6px;
+  }
+}
+
 @media (prefers-reduced-motion:reduce) {
   *,
   *::before,
@@ -632,7 +731,7 @@ header {
       <div class="stats">
         <div class="stat">
           <span>BALANCE</span>
-          <strong id="balance">10,000</strong>
+          <strong id="balance">10 000</strong>
         </div>
 
         <div class="stat">
@@ -670,6 +769,8 @@ header {
       <button id="doubleBtn" disabled>DOUBLE DOWN</button>
       <button id="splitBtn" disabled>SPLIT</button>
       <button id="surrenderBtn" disabled>SURRENDER</button>
+      <button id="insureBtn" style="display:none">INSURANCE</button>
+      <button id="noInsureBtn" style="display:none">NO INSURANCE</button>
       <button id="newBtn" disabled>NEW HAND</button>
 
       <button id="restartBtn" style="display:none">
@@ -685,82 +786,145 @@ header {
 
 <div class="modal" id="rulesModal">
 
-  <div class="modal-content" role="dialog"
+  <div class="modal-content" role="dialog" lang="hu"
        aria-modal="true" aria-labelledby="rulesTitle">
 
-    <h2 id="rulesTitle">BLACKJACK RULES</h2>
+    <h2 id="rulesTitle">BLACKJACK SZABÁLYOK</h2>
 
     <h3>A játék célja</h3>
     <p>
-      A cél, hogy a játékos lapjainak összértéke közelebb legyen
-      a 21-hez, mint az osztóé, anélkül, hogy túllépné a 21 pontot.
+      A cél, hogy a lapjaid összértéke közelebb legyen a 21-hez,
+      mint az osztóé, anélkül, hogy túllépnéd a 21 pontot.
     </p>
 
     <h3>A lapok értéke</h3>
     <ul>
       <li>A 2–10 lapok névértékük szerint számítanak.</li>
       <li>A J, Q és K értéke 10 pont.</li>
-      <li>Az Ász értéke 1 vagy 11 pont.</li>
+      <li>Az Ász értéke 1 vagy 11 pont (úgy, ahogy neked jobb).
+          „SOFT” az a kéz, amelyben az Ász 11-ként számít.</li>
     </ul>
+
+    <h3>A leosztás menete</h3>
+    <p>
+      Először választasz tétet, majd a DEAL gombbal indul a leosztás.
+      Te két felfordított lapot kapsz, az osztó egy felfordított és
+      egy lefordított lapot. Ha az osztó felfordított lapja Ász vagy
+      10 értékű, az osztó azonnal megnézi, van-e blackjackje.
+      Ha nincs, te jössz: addig kérhetsz lapot, amíg meg nem állsz,
+      vagy túl nem lépsz a 21-en. Ezután az osztó játszik.
+    </p>
 
     <h3>Az osztó szabályai</h3>
     <p>
-      Az osztó 16 pontig húz. Kemény 17-nél megáll,
-      puha 17-nél (Ász + 6) azonban húz.
-      18–21 között megáll.
+      Az osztó 16 pontig húz. Kemény 17-nél megáll, puha 17-nél
+      (Ász + 6) azonban húz. 18–21 között megáll. Ha minden kezed
+      túllépte a 21-et vagy feladtad, az osztó nem húz lapot.
     </p>
 
     <h3>Blackjack</h3>
     <p>
       Az első két lapból elért 21 pont természetes Blackjack.
-      Kifizetése 3:2. Ha a játékos és az osztó is természetes
-      Blackjacket kap, az eredmény döntetlen.
+      Kifizetése 3:2. Ha te és az osztó is természetes Blackjacket
+      kaptok, az eredmény döntetlen. Split után a 21 nem számít
+      Blackjacknek, csak sima nyerésnek (1:1).
+    </p>
+
+    <h3>Biztosítás (Insurance)</h3>
+    <p>
+      Ha az osztó felfordított lapja Ász, felajánlják a biztosítást.
+      Ez egy külön tét az eredeti tét feléig. Ha az osztónak
+      Blackjackje van, a biztosítás 2:1 arányban fizet (így az
+      elvesztett eredeti tétet kiegyenlíti). Ha nincs, a biztosítás
+      elvész, és a játék folytatódik. Biztosítást csak akkor kapsz,
+      ha van elég zsetonod a tét feléhez. Gombok: INSURANCE (kérem),
+      NO INSURANCE (nem kérem).
     </p>
 
     <h3>HIT és STAND</h3>
     <p>
-      HIT: új lapot kérhetsz.
-      STAND: megtartod az aktuális lapjaidat.
-      21 pont felett azonnal veszítesz.
+      HIT: új lapot kérsz. STAND: megtartod az aktuális lapjaidat,
+      és a következő kézre (vagy az osztóra) kerül a sor.
+      21 pont felett azonnal veszítesz. Ha eléred a 21-et, a kéz
+      automatikusan megáll.
     </p>
 
     <h3>DOUBLE DOWN</h3>
     <p>
-      Az első két lap után megduplázhatod a tétet,
-      ha van elegendő zsetonod. Ezután pontosan egy
-      további lapot kapsz, majd automatikusan megállsz.
+      Az első két lap után megduplázhatod a tétet, ha van elegendő
+      zsetonod. Ezután pontosan egy további lapot kapsz, majd
+      automatikusan megállsz. Split után is lehet duplázni
+      (kivéve a szétválasztott ászokat).
     </p>
 
     <h3>SPLIT</h3>
     <p>
-      Azonos pontértékű kezdőlapok esetén szétválaszthatod
-      a lapokat. Az új kézhez az eredetivel megegyező tét
-      szükséges. Legfeljebb négy kéz játszható.
-      Az ászok szétválasztásakor mindkét kéz csak
-      egy további lapot kap.
+      Azonos pontértékű kezdőlapok esetén (például két 8-as, vagy
+      egy K és egy 10) szétválaszthatod a lapokat két kézre.
+      Az új kézhez az eredetivel megegyező tét szükséges.
+      Legfeljebb négy kéz játszható. Az ászok szétválasztásakor
+      mindkét kéz csak egy további lapot kap, és az ászok nem
+      választhatók szét újra.
     </p>
 
     <h3>SURRENDER</h3>
     <p>
-      Late Surrender: az első döntés előtt feladhatod
-      az eredeti kétlapos kezet. A tét felét elveszíted,
-      a másik felét visszakapod.
+      Late Surrender: az első döntés előtt feladhatod az eredeti
+      kétlapos kezet. A tét felét elveszíted, a másik felét
+      visszakapod. Split után nem használható. Ha az osztónak
+      Blackjackje van, a leosztás azonnal véget ér, feladásra
+      nincs lehetőség.
     </p>
+
+    <h3>Mit csinálnak a gombok?</h3>
+    <ul>
+      <li><strong>100 – 2000 (zsetonok):</strong> a tét kiválasztása.
+          Csak a leosztás előtt használhatók.</li>
+      <li><strong>DEAL:</strong> elindítja a leosztást a kiválasztott
+          téttel. A kör végén „DEAL AGAIN” lesz belőle: ugyanazzal
+          a téttel azonnal új leosztást indít.</li>
+      <li><strong>HIT:</strong> lapot kérsz.</li>
+      <li><strong>STAND:</strong> megállsz.</li>
+      <li><strong>DOUBLE DOWN:</strong> dupla tét, egy lap, majd megállás.</li>
+      <li><strong>SPLIT:</strong> a pár szétválasztása két kézre.</li>
+      <li><strong>SURRENDER:</strong> a kéz feladása, a tét felét
+          visszakapod.</li>
+      <li><strong>INSURANCE / NO INSURANCE:</strong> biztosítás kérése
+          vagy elutasítása, ha az osztó Ászt mutat.</li>
+      <li><strong>NEW HAND:</strong> a kör végén jelenik meg. Visszaviszi
+          a játékot a tétválasztáshoz, hogy tétet változtathass.
+          A zsetonra kattintás ugyanezt teszi.</li>
+      <li><strong>RESTART GAME:</strong> akkor jelenik meg, ha elfogyott
+          a zsetonod (100 alá esett az egyenleged). Újraindítja a játékot
+          10 000 zsetonnal és új pakli kevert lapokkal.</li>
+      <li><strong>RULES / CLOSE:</strong> ennek az ablaknak a megnyitása
+          és bezárása (Esc billentyűvel is bezárható).</li>
+    </ul>
+
+    <h3>A kijelzők (CASINO BANK)</h3>
+    <ul>
+      <li><strong>BALANCE:</strong> az aktuális egyenleged.</li>
+      <li><strong>BET:</strong> a kiválasztott tét.</li>
+      <li><strong>TOTAL:</strong> az aktuális leosztásban megtett tétek
+          összege (split és duplázás után ez nő).</li>
+    </ul>
 
     <h3>Pakli és újrakeverés</h3>
     <p>
-      A játék hat, összesen 312 lapos paklival működik.
-      A felhasznált lapok nem kerülnek vissza azonnal
-      a pakliba. Körülbelül 75%-os felhasználtság után,
-      a leosztás befejeztével újrakeverés történik.
+      A játék hat, összesen 312 lapos paklival működik. A felhasznált
+      lapok nem kerülnek vissza azonnal a pakliba. Körülbelül 75%-os
+      felhasználtság után, a következő leosztás előtt újrakeverés
+      történik, erről üzenetet kapsz.
     </p>
 
     <h3>Tétek és kifizetések</h3>
     <ul>
-      <li>Minimum tét: 100 zseton.</li>
-      <li>Maximum tét: 2000 zseton.</li>
+      <li>Induló egyenleg: 10 000 zseton.</li>
+      <li>Minimum tét: 100 zseton. Maximum tét: 2000 zseton.</li>
       <li>Normál nyerés: 1:1.</li>
       <li>Természetes Blackjack: 3:2.</li>
+      <li>Biztosítás: 2:1.</li>
+      <li>Feladás: a tét fele visszajár.</li>
       <li>Döntetlen: a tét visszajár.</li>
     </ul>
 
@@ -789,9 +953,9 @@ const ranks = [
 const MIN_BET = 100;
 const MAX_BET = 2000;
 const DECK_COUNT = 6;
-const SHOE_SIZE = 312;
 const SHUFFLE_THRESHOLD = 78;
 const MAX_HANDS = 4;
+const CHIPS = [100,250,500,1000,2000];
 
 let shoe = [];
 let balance = 10000;
@@ -803,7 +967,7 @@ let activeHand = 0;
 
 let phase = "betting";
 let dealerHidden = true;
-let roundNumber = 0;
+let insuranceBet = 0;
 let busy = false;
 
 let actionTimer = null;
@@ -816,7 +980,7 @@ const sleep = ms =>
   new Promise(resolve => setTimeout(resolve,ms));
 
 const fmt = n =>
-  Number(n).toLocaleString("en-US");
+  Number(n).toLocaleString("hu-HU");
 
 function setMessage(text,kind="") {
   const el=$("message");
@@ -1027,8 +1191,7 @@ function makeHand(
     done:false,
     result:"",
     acted:false,
-    surrendered:false,
-    doubled:false
+    surrendered:false
 
   };
 
@@ -1187,9 +1350,6 @@ function render() {
 
     info.className="hand-info";
 
-    info.textContent=
-      "HAND "+(i+1)+" · BET "+fmt(hand.bet);
-
     const strong=document.createElement("strong");
 
     strong.textContent="HAND "+(i+1);
@@ -1243,7 +1403,7 @@ function render() {
     );
 
     btn.disabled=
-      phase!=="betting" ||
+      (phase!=="betting" && phase!=="roundover") ||
       amount>balance;
 
   });
@@ -1258,11 +1418,27 @@ function render() {
     hand &&
     !hand.done;
 
-  $("dealBtn").disabled=
-    phase!=="betting" ||
-    busy ||
-    balance<MIN_BET ||
-    selectedBet>balance;
+  const canDeal=
+    !busy &&
+    balance>=MIN_BET &&
+    (
+      phase==="betting"
+        ? selectedBet<=balance
+        : phase==="roundover"
+    );
+
+  $("dealBtn").disabled=!canDeal;
+
+  $("dealBtn").textContent=
+    phase==="roundover" ? "DEAL AGAIN" : "DEAL";
+
+  const insuring=phase==="insurance" && !busy;
+
+  $("insureBtn").style.display=
+    insuring ? "inline-block" : "none";
+
+  $("noInsureBtn").style.display=
+    insuring ? "inline-block" : "none";
 
   $("hitBtn").disabled=
     !playerTurn ||
@@ -1311,9 +1487,29 @@ function render() {
 // BET SELECTION
 // ================================================
 
+function fitBet(amount) {
+
+  // Largest chip that is not above the wanted bet and the balance.
+
+  let best=MIN_BET;
+
+  for (const chip of CHIPS) {
+    if (chip<=amount && chip<=balance) best=chip;
+  }
+
+  return best;
+
+}
+
 function selectBet(amount) {
 
-  if (phase!=="betting" || busy) return;
+  if (busy) return;
+
+  // Clicking a chip after a finished round starts a new betting phase.
+
+  if (phase==="roundover") newHand();
+
+  if (phase!=="betting") return;
 
   if (
     amount>=MIN_BET &&
@@ -1345,7 +1541,100 @@ document.querySelectorAll(".chip").forEach(btn=>{
 // INITIAL DEAL
 // ================================================
 
+// Dealer peek, insurance settlement and natural blackjack handling.
+// Called right after the opening four cards (or after the insurance choice).
+
+function resolveOpening(insured) {
+
+  insuranceBet=0;
+
+  if (insured) {
+    insuranceBet=hands[0].bet/2;
+    balance-=insuranceBet;
+  }
+
+  const dealerNatural=isDealerBlackjack();
+  const playerNatural=isNatural(hands[0]);
+
+  if (dealerNatural) {
+
+    dealerHidden=false;
+
+    // Insurance pays 2:1 (stake back + 2 x stake).
+
+    if (insuranceBet) balance+=insuranceBet*3;
+
+    if (playerNatural) {
+
+      hands[0].result="PUSH";
+
+      balance+=hands[0].bet;
+
+      setMessage(insured?"PUSH — INSURANCE PAID":"PUSH!");
+
+    } else {
+
+      hands[0].result="DEALER BLACKJACK";
+
+      setMessage(
+        insured?"DEALER BLACKJACK — INSURANCE PAID":"DEALER BLACKJACK!",
+        "loss"
+      );
+
+    }
+
+    finishRound();
+
+    return;
+
+  }
+
+  if (playerNatural) {
+
+    hands[0].result="BLACKJACK!";
+
+    // Return original bet + 3:2 winnings.
+
+    balance+=hands[0].bet*2.5;
+
+    dealerHidden=false;
+
+    setMessage(
+      insured?"BLACKJACK! — INSURANCE LOST":"BLACKJACK!",
+      "win"
+    );
+
+    finishRound();
+
+    return;
+
+  }
+
+  phase="player";
+
+  setMessage(
+    insured?"NO DEALER BLACKJACK — YOUR TURN":"YOUR TURN"
+  );
+
+  render();
+
+}
+
+function chooseInsurance(take) {
+
+  if (phase!=="insurance" || busy) return;
+
+  resolveOpening(take);
+
+  render();
+
+}
+
 async function dealRound() {
+
+  // DEAL AGAIN: start straight from a finished round.
+
+  if (phase==="roundover" && !busy) newHand();
 
   if (
     busy ||
@@ -1361,9 +1650,14 @@ async function dealRound() {
 
     // Shuffle before the next round if necessary.
 
+    let reshuffled=false;
+
     if (shoe.length<=SHUFFLE_THRESHOLD) {
       makeShoe();
+      reshuffled=true;
     }
+
+    insuranceBet=0;
 
     phase="dealing";
 
@@ -1378,13 +1672,13 @@ async function dealRound() {
     activeHand=0;
     dealerHidden=true;
 
-    roundNumber++;
-
-    setMessage("DEALING...");
+    setMessage(
+      reshuffled?"NEW SHOE SHUFFLED — DEALING...":"DEALING..."
+    );
 
     render();
 
-    await sleep(250);
+    await sleep(reshuffled?1200:250);
 
     hands[0].cards.push(drawCard());
     render();
@@ -1406,64 +1700,23 @@ async function dealRound() {
 
     await sleep(400);
 
-    const dealerNatural=isDealerBlackjack();
-    const playerNatural=isNatural(hands[0]);
+    // Dealer shows an Ace: offer insurance before the dealer peeks.
 
-    // DEALER BLACKJACK
+    if (dealer[0].rank==="A" && balance>=hands[0].bet/2) {
 
-    if (dealerNatural) {
+      phase="insurance";
 
-      dealerHidden=false;
+      setMessage("INSURANCE?");
 
-      if (playerNatural) {
-
-        hands[0].result="PUSH";
-
-        balance+=hands[0].bet;
-
-        setMessage("PUSH!");
-
-      } else {
-
-        hands[0].result="DEALER BLACKJACK";
-
-        setMessage("DEALER BLACKJACK!","loss");
-
-      }
-
-      finishRound();
+      render();
 
       return;
 
     }
 
-    // PLAYER NATURAL BLACKJACK
+    resolveOpening(false);
 
-    if (playerNatural) {
-
-      hands[0].result="BLACKJACK!";
-
-      // Return original bet + 3:2 winnings.
-
-      balance+=hands[0].bet*2.5;
-
-      dealerHidden=false;
-
-      setMessage("BLACKJACK!","win");
-
-      finishRound();
-
-      return;
-
-    }
-
-    phase="player";
-
-    setMessage("YOUR TURN");
-
-    render();
-
-   } catch(error) {
+  } catch(error) {
 
     console.error("Deal error:",error);
 
@@ -1652,7 +1905,6 @@ function doubleDown() {
 
   balance-=hand.bet;
   hand.bet*=2;
-  hand.doubled=true;
   hand.acted=true;
   hand.cards.push(card);
 
@@ -2073,7 +2325,11 @@ function settleHands() {
 
   let message;
 
-  if (wins && !losses && !pushes) {
+  if (hands.length===1 && hands[0].surrendered) {
+
+    message="SURRENDER — HALF BET RETURNED";
+
+  } else if (wins && !losses && !pushes) {
 
     message="YOU WIN!";
 
@@ -2132,6 +2388,16 @@ $("surrenderBtn").addEventListener(
   surrender
 );
 
+$("insureBtn").addEventListener(
+  "click",
+  ()=>chooseInsurance(true)
+);
+
+$("noInsureBtn").addEventListener(
+  "click",
+  ()=>chooseInsurance(false)
+);
+
 // ================================================
 // NEW HAND
 // ================================================
@@ -2151,7 +2417,9 @@ function newHand() {
     actionTimer=null;
   }
 
-  selectedBet=MIN_BET;
+  // Keep the previous bet if the balance still allows it.
+
+  selectedBet=fitBet(selectedBet);
 
   hands=[];
   dealer=[];
@@ -2194,7 +2462,7 @@ function restartGame() {
 
   phase="betting";
 
-  roundNumber=0;
+  insuranceBet=0;
 
   busy=false;
 
