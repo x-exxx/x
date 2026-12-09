@@ -15,6 +15,10 @@
   --gold-light:#e8cf91;
   --cream:#f7f1e5;
   --red:#b72c32;
+
+  /* Nagyítás nagy kijelzőkhöz (TV, nagy monitor). Kisebb eszközökön 1,
+     a script állítja be. */
+  --s:1;
 }
 
 * {
@@ -72,9 +76,11 @@ button:focus-visible {
 }
 
 #game {
-  width:100%;
-  min-height:100vh;
-  min-height:100svh;
+  width:calc(100% / var(--s));
+  min-height:calc(100vh / var(--s));
+  min-height:calc(100svh / var(--s));
+  transform:scale(var(--s));
+  transform-origin:50% 0;
   padding:12px clamp(10px,2vw,28px) 18px;
   display:flex;
   flex-direction:column;
@@ -407,9 +413,10 @@ button:focus-visible {
 }
 
 .modal-content {
-  width:min(600px,100%);
-  max-height:85vh;
-  max-height:85svh;
+  width:min(600px,calc(100% / var(--s)));
+  max-height:calc(85vh / var(--s));
+  max-height:calc(85svh / var(--s));
+  transform:scale(var(--s));
   overflow:auto;
   border:1px solid var(--gold);
   border-radius:10px;
@@ -2540,6 +2547,30 @@ document.addEventListener("keydown",event=>{
 // ================================================
 // INITIALIZE GAME
 // ================================================
+
+// ================================================
+// AUTOMATIC SCALING FOR LARGE SCREENS (TV, BIG MONITORS)
+// ================================================
+
+function fitScale() {
+
+  // Reference layout: 1366 x 768. Only scale up when the screen is
+  // clearly larger; laptops, tablets and phones stay at 1.
+
+  const raw=Math.min(
+    window.innerWidth/1366,
+    window.innerHeight/768
+  );
+
+  const scale=raw>=1.15 ? Math.round(raw*100)/100 : 1;
+
+  document.documentElement.style.setProperty("--s",scale);
+
+}
+
+fitScale();
+
+window.addEventListener("resize",fitScale);
 
 function initializeGame() {
 
