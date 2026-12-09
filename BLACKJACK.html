@@ -83,28 +83,21 @@ button:focus-visible {
   margin:auto;
 }
 
-header {
+.panel-head {
   display:flex;
   align-items:center;
-  justify-content:center;
-  position:relative;
-  min-height:44px;
-  border-bottom:1px solid #c9a45b55;
-  padding-bottom:8px;
+  justify-content:space-between;
+  gap:8px;
+  margin-bottom:9px;
 }
 
-.brand {
-  font-size:clamp(20px,3vw,30px);
-  letter-spacing:.22em;
-  text-transform:uppercase;
-  color:var(--gold-light);
-  text-shadow:0 2px 8px #0008;
+.panel-head .panel-title {
+  margin-bottom:0;
 }
 
 .rules-button {
-  position:absolute;
-  right:0;
-  top:0;
+  padding:5px 12px;
+  font-size:11px;
 }
 
 .table {
@@ -472,15 +465,6 @@ header {
     gap:7px;
   }
 
-  header {
-    min-height:38px;
-  }
-
-  .brand {
-    font-size:19px;
-    letter-spacing:.14em;
-  }
-
   button {
     padding:9px 10px;
     font-size:11px;
@@ -533,15 +517,6 @@ header {
     padding:5px 12px;
   }
 
-  header {
-    min-height:30px;
-    padding-bottom:4px;
-  }
-
-  .brand {
-    font-size:18px;
-  }
-
   .table {
     min-height:230px;
     padding:6px 20px;
@@ -572,7 +547,8 @@ header {
     padding:6px;
   }
 
-  .panel-title {
+  .panel-title,
+  .panel-head {
     margin-bottom:4px;
   }
 
@@ -588,37 +564,33 @@ header {
   #game {
     display:grid;
     grid-template-columns:minmax(0,1fr) minmax(210px,30%);
-    grid-template-rows:auto 1fr auto;
+    grid-template-rows:1fr auto;
     column-gap:8px;
     row-gap:5px;
     align-content:start;
   }
 
-  header {
-    grid-column:1 / -1;
-  }
-
   .table {
     grid-column:1;
-    grid-row:2;
+    grid-row:1;
     min-height:0;
   }
 
   .actions {
     grid-column:1;
-    grid-row:3;
+    grid-row:2;
   }
 
   .controls {
     grid-column:2;
-    grid-row:2 / 4;
+    grid-row:1 / 3;
     align-self:start;
     display:flex;
     flex-direction:column;
     gap:5px;
   }
 
-  .panel-title {
+  .controls .panel:last-child .panel-title {
     display:none;
   }
 
@@ -641,10 +613,6 @@ header {
 
   .chip:nth-child(n+4) {
     grid-column:span 3;
-  }
-
-  .rules-button {
-    padding:5px 12px;
   }
 
   .card {
@@ -707,11 +675,6 @@ header {
 <body>
 <div id="game">
 
-  <header>
-    <div class="brand">♠ Blackjack ♣</div>
-    <button class="rules-button" id="rulesBtn">RULES</button>
-  </header>
-
   <main class="table">
 
     <section class="seat">
@@ -734,7 +697,10 @@ header {
   <section class="controls">
 
     <div class="panel">
-      <div class="panel-title">CASINO BANK</div>
+      <div class="panel-head">
+        <div class="panel-title">CASINO BANK</div>
+        <button class="rules-button" id="rulesBtn">RULES</button>
+      </div>
 
       <div class="stats">
         <div class="stat">
