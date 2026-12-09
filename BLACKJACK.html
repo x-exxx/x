@@ -156,7 +156,9 @@ button:focus-visible {
 .cards {
   display:flex;
   justify-content:center;
-  align-items:center;
+  /* A lefordított lap felveszi a mellette lévő lap magasságát. */
+  align-items:stretch;
+  align-content:center;
   min-height:clamp(92px,17vh,145px);
   gap:clamp(3px,.7vw,10px);
   flex-wrap:wrap;
