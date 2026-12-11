@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#78a7ff">
+<title>FREEDOM</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#c0d8ff;touch-action:none;font-family:system-ui,sans-serif}
+#world{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;image-rendering:pixelated}
+#controls{position:fixed;left:50%;bottom:max(15px,env(safe-area-inset-bottom));transform:translateX(-50%) scale(var(--s,1));transform-origin:50% 100%;display:grid;grid-template-columns:repeat(5,clamp(48px,7.2vw,66px));grid-template-rows:repeat(2,clamp(48px,7.2vw,66px));gap:7px;z-index:5;user-select:none;-webkit-user-select:none;touch-action:none}
+.key{display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.42);border-radius:10px;background:rgba(35,47,44,.18);box-shadow:0 2px 6px #0002;color:rgba(255,255,255,.8);text-shadow:0 1px 3px #0007;font-size:clamp(25px,4vw,34px);font-weight:750;line-height:1;touch-action:none}
+.key:active,.key.down{background:rgba(82,113,83,.42);border-color:rgba(255,255,255,.65);transform:translateY(1px)}
+#up{grid-column:2;grid-row:1}#left{grid-column:1;grid-row:2}#down{grid-column:2;grid-row:2}#right{grid-column:3;grid-row:2}
+#resetView{grid-column:5;grid-row:2;border-radius:50%;font-size:0}
+@media(pointer:fine){#controls{grid-template-columns:repeat(5,54px);grid-template-rows:repeat(2,54px);gap:6px;bottom:14px}.key{font-size:29px}}
+</style>
+</head>
+<body>
+<canvas id="world"></canvas>
+<div id="controls" aria-label="Irányítás">
+ <div class="key" id="up" data-action="forward">↑</div><div class="key" id="left" data-action="turnLeft">←</div><div class="key" id="down" data-action="backward">↓</div><div class="key" id="right" data-action="turnRight">→</div><div class="key" id="resetView" aria-label="Nézet visszaállítása" title="Nézet visszaállítása"></div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+// FREEDOM – Minecraft-hű voxelvilág: valódi blokkrács, lapokénti árnyalás, sarokárnyék (smooth lighting),
+// lombkorona alatti félhomály, vanilla fák (tölgy, nyír, lucfenyő), magas fű, virágok, tavak, felhők, nap.
+THREE.ColorManagement.enabled=false;           // a Minecraft is "nyers" színekkel számol
+const COARSE=matchMedia('(pointer:coarse)').matches;
+const VIEW=COARSE?4:6;                           // látótávolság chunkokban
+const CHUNK=16,PAD=4,SZ=CHUNK+PAD*2,H=48,SEA=21;
+const SKY_COL=0x78a7ff,FOG_COL=0xc0d8ff;         // a vanilla nappali ég- és ködszín
+
+const canvas=document.getElementById('world');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:!COARSE,powerPreference:'high-performance'});
+renderer.outputColorSpace=THREE.LinearSRGBColorSpace;
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,COARSE?1.5:2));renderer.setSize(innerWidth,innerHeight,false);
+const scene=new THREE.Scene();scene.background=new THREE.Color(FOG_COL);
+const FOGFAR=VIEW*CHUNK-6;scene.fog=new THREE.Fog(FOG_COL,FOGFAR*.55,FOGFAR);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,320);scene.add(camera);
+
+// ---------- zaj / hash ----------
+let seed=Math.floor(Math.random()*1e9);
+function hash(x,z,s=0){let n=Math.imul(x|0,374761393)+Math.imul(z|0,668265263)+Math.imul((seed+s)|0,1442695041);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295}
+function vnoise(x,z,s){const x0=Math.floor(x),z0=Math.floor(z),fx=x-x0,fz=z-z0,u=fx*fx*(3-2*fx),v=fz*fz*(3-2*fz);
+ const a=hash(x0,z0,s),b=hash(x0+1,z0,s),c=hash(x0,z0+1,s),d=hash(x0+1,z0+1,s);const t=a+(b-a)*u,w=c+(d-c)*u;return t+(w-t)*v}
+
+// ---------- blokk azonosítók ----------
+const AIR=0,GRASS=1,DIRT=2,STONE=3,SAND=4,OAKLOG=5,BIRCHLOG=6,SPRUCELOG=7,OAKLEAF=8,BIRCHLEAF=9,SPRUCELEAF=10,WATER=11,
+ TALLGRASS=12,FERN=13,DANDELION=14,POPPY=15,AZURE=16,ORCHID=17,BROWNM=18,REDM=19,CANE=20,GRASSH=21,SANDH=22;
+const isOpaque=b=>b>=1&&b<=7, isLeaf=b=>b>=8&&b<=10;
+
+// ---------- textúrák (16x16 pixelrajz, vanilla színvilág) ----------
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const hexRGB=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const pick=(R,a)=>a[Math.floor(R()*a.length)];
+function tile(sd,fn){const R=rng(sd),d=new Uint8ClampedArray(1024);
+ const set=(x,y,c,a=255)=>{if(x<0||x>15||y<0||y>15)return;const r=typeof c==='string'?hexRGB(c):c,o=(y*16+x)*4;d[o]=r[0];d[o+1]=r[1];d[o+2]=r[2];d[o+3]=a};
+ fn(set,R);return d}
+function fillNoise(set,R,pal,clump=.3){const idx=new Array(256);for(let y=0;y<16;y++)for(let x=0;x<16;x++){let i;const r=R();if(x>0&&r<clump)i=idx[y*16+x-1];else if(y>0&&r<clump*2)i=idx[(y-1)*16+x];else i=Math.floor(R()*pal.length);idx[y*16+x]=i;set(x,y,pal[i])}}
+const PAL={
+ grass:['#6fae4f','#7bbd5a','#67a64a','#84c662','#73b653','#5f9c43'],
+ dirt:['#86603f','#79553a','#6b4a30','#946a46','#7d5a3c','#8d6743','#6f4e33'],
+ stone:['#7d7d7d','#888888','#727272','#939393','#7b7b7b','#6a6a6a'],
+ sand:['#dbd0a0','#e2d7a8','#d4c895','#e6dcb0','#d9cd9a','#cfc38e']
+};
+const barkSide=(sd,pal)=>tile(sd,(set,R)=>{const col=[];for(let x=0;x<16;x++)col[x]=(x>0&&R()<.4)?col[x-1]:Math.floor(R()*pal.length);
+ for(let y=0;y<16;y++)for(let x=0;x<16;x++){let i=col[x];if(R()<.28)i+=R()<.5?-1:1;i=Math.max(0,Math.min(pal.length-1,i));set(x,y,pal[i])}});
+const logTop=(sd,bark,ring)=>tile(sd,(set,R)=>{for(let y=0;y<16;y++)for(let x=0;x<16;x++){const d=Math.min(x,15-x,y,15-y);
+ if(d<2)set(x,y,pick(R,bark));else{const k=Math.floor((d-2)/2)%ring.length,j=R()<.2?(k+1)%ring.length:k;set(x,y,ring[j])}}});
+const leaves=(sd,pal,hole)=>tile(sd,(set,R)=>{fillNoise(set,R,pal,.3);const n=Math.floor(256*hole);
+ for(let i=0;i<n;i++){const x=Math.floor(R()*16),y=Math.floor(R()*16);set(x,y,[0,0,0],0);if(R()<.35)set(x+1,y,[0,0,0],0)}});
+const stem=(set,x,y0,y1,c)=>{for(let y=y0;y<=y1;y++)set(x,y,c||'#4f8a2e')};
+const T={grassTop:0,grassSide:1,dirt:2,stone:3,sand:4,oakSide:5,oakTop:6,birchSide:7,birchTop:8,spruceSide:9,spruceTop:10,
+ oakLeaf:11,birchLeaf:12,spruceLeaf:13,tallgrass:14,fern:15,dandelion:16,poppy:17,azure:18,orchid:19,brownM:20,redM:21,cane:22};
+const painters=[];
+painters[T.grassTop]=tile(1,(set,R)=>fillNoise(set,R,PAL.grass,.28));
+painters[T.grassSide]=tile(2,(set,R)=>{fillNoise(set,R,PAL.dirt,.3);for(let x=0;x<16;x++){const dp=2+Math.floor(R()*3);for(let y=0;y<dp;y++)set(x,y,pick(R,PAL.grass))}});
+painters[T.dirt]=tile(3,(set,R)=>{fillNoise(set,R,PAL.dirt,.3);for(let i=0;i<7;i++)set(Math.floor(R()*16),Math.floor(R()*16),'#9c7752')});
+painters[T.stone]=tile(4,(set,R)=>fillNoise(set,R,PAL.stone,.36));
+painters[T.sand]=tile(5,(set,R)=>fillNoise(set,R,PAL.sand,.3));
+painters[T.oakSide]=barkSide(6,['#3b2c19','#4a3820','#5a4527','#6b5230','#7a5f3b']);
+painters[T.oakTop]=logTop(7,['#4a3820','#5a4527','#6b5230'],['#a98a52','#bd9d63','#a98a52']);
+painters[T.birchSide]=tile(8,(set,R)=>{fillNoise(set,R,['#d8d5ca','#e3e0d5','#cdcabe','#dedbcf'],.4);
+ for(let n=0;n<9;n++){const x=Math.floor(R()*14),y=Math.floor(R()*15),w=1+Math.floor(R()*3),c=pick(R,['#2c2c2a','#3d3d38','#555349']);for(let i=0;i<w;i++)set(x+i,y,c);if(R()<.4)set(x,y+1,c)}});
+painters[T.birchTop]=logTop(9,['#d6d3c7','#c9c6ba','#dedbcf'],['#c9b87c','#d6c88e','#c9b87c']);
+painters[T.spruceSide]=barkSide(10,['#2d1f0f','#3a2813','#42301a','#4a3319','#54391c']);
+painters[T.spruceTop]=logTop(11,['#3a2813','#42301a','#2d1f0f'],['#7a5a33','#8a6a3d','#7a5a33']);
+painters[T.oakLeaf]=leaves(12,['#2f5f1b','#35691f','#3f7a26','#4a8a2e','#56982f'],.13);
+painters[T.birchLeaf]=leaves(13,['#5e8a3c','#689444','#72a24a','#7fb056','#8bbd60'],.13);
+painters[T.spruceLeaf]=leaves(14,['#2b4e2d','#325a33','#3d6b3d','#477a47','#527f4f'],.11);
+painters[T.tallgrass]=tile(15,(set,R)=>{for(let b=0;b<9;b++){const x=1+Math.floor(b*1.6+R()),h=6+Math.floor(R()*8),lean=R()<.5?-1:1;
+ for(let k=0;k<h;k++){const y=15-k,xx=x+(k>h*.55?lean:0),c=k<h*.35?'#4c8a2c':k<h*.7?'#5a9a34':'#7bc247';set(xx,y,c);if(k<h*.3&&R()<.5)set(xx+1,y,'#4c8a2c')}}});
+painters[T.fern]=tile(16,(set,R)=>{stem(set,7,3,15,'#3f7a2a');stem(set,8,8,15,'#3f7a2a');
+ for(let y=4;y<=13;y++){const len=Math.max(1,Math.round((y-2)*.55)),c=y%2?'#4f9234':'#3f7a2a';for(let k=1;k<=len;k++){set(7-k,y+(k>2?-1:0),c);set(8+k,y+(k>2?-1:0),c)}}});
+painters[T.dandelion]=tile(17,set=>{stem(set,7,8,15);set(8,12,'#5b9a33');set(6,10,'#5b9a33');
+ for(const [x,y] of [[6,5],[7,5],[8,5],[5,6],[6,6],[7,6],[8,6],[9,6],[6,7],[7,7],[8,7]])set(x,y,'#f5dc3a');set(7,6,'#e6b800')});
+painters[T.poppy]=tile(18,set=>{stem(set,7,8,15);set(8,12,'#5b9a33');set(6,11,'#5b9a33');
+ for(let y=4;y<=7;y++)for(let x=5;x<=9;x++)if(!((x===5||x===9)&&(y===4||y===7)))set(x,y,'#d62f27');set(7,5,'#7a1a14');set(7,6,'#2a1a1a')});
+painters[T.azure]=tile(19,set=>{stem(set,7,8,15);set(8,12,'#5b9a33');
+ for(const [x,y] of [[7,4],[6,5],[8,5],[5,6],[9,6],[6,7],[8,7],[7,8],[7,6]])set(x,y,'#f0f0f0');set(7,5,'#c8d44a');set(6,6,'#d6dcf0');set(8,6,'#d6dcf0')});
+painters[T.orchid]=tile(20,set=>{stem(set,7,8,15);set(8,12,'#5b9a33');set(6,10,'#5b9a33');
+ for(let y=4;y<=7;y++)for(let x=5;x<=9;x++)if(!((x===5||x===9)&&(y===4||y===7)))set(x,y,'#37c8e8');set(7,5,'#bdf4ff');set(7,6,'#8ae8f6')});
+painters[T.brownM]=tile(21,set=>{for(let y=11;y<=15;y++){set(7,y,'#d5c7a8');set(8,y,'#c8b79a')}
+ for(let x=4;x<=11;x++){set(x,10,'#7d5a3a');set(x,9,'#9a7552')}for(let x=5;x<=10;x++)set(x,8,'#9a7552')});
+painters[T.redM]=tile(22,set=>{for(let y=9;y<=15;y++){set(7,y,'#e6dcc4');set(8,y,'#d5c7a8')}
+ for(let x=3;x<=12;x++){set(x,8,'#a82320');set(x,7,'#cc2e2a')}for(let x=4;x<=11;x++)set(x,6,'#cc2e2a');
+ for(let x=5;x<=10;x++)set(x,5,'#cc2e2a');set(5,7,'#f2f2f2');set(9,7,'#f2f2f2');set(7,6,'#f2f2f2');set(6,5,'#f2f2f2')});
+painters[T.cane]=tile(23,(set,R)=>{for(const x of [3,8,12]){for(let y=0;y<16;y++){const node=y%5===0;set(x,y,node?'#6a9f3a':'#9fcf5a');set(x+1,y,node?'#5b8c33':'#86bd4a')}}
+ set(5,4,'#86bd4a');set(6,5,'#86bd4a');set(10,9,'#86bd4a');set(11,10,'#86bd4a');set(2,9,'#86bd4a');set(1,10,'#86bd4a')});
+
+const atlasCanvas=document.createElement('canvas');atlasCanvas.width=atlasCanvas.height=128;
+{const g=atlasCanvas.getContext('2d');painters.forEach((d,i)=>{g.putImageData(new ImageData(d,16,16),(i%8)*16,Math.floor(i/8)*16)})}
+const atlas=new THREE.CanvasTexture(atlasCanvas);atlas.magFilter=THREE.NearestFilter;atlas.minFilter=THREE.NearestFilter;atlas.generateMipmaps=false;
+const EPS=.0005,TILEUV=[];for(let t=0;t<64;t++){const c=t%8,r=Math.floor(t/8);TILEUV[t]=[c/8+EPS,1-(r+1)/8+EPS,(c+1)/8-EPS,1-r/8-EPS]}
+// blokk -> [teteje, alja, oldala]
+const BT=[];BT[GRASS]=[T.grassTop,T.dirt,T.grassSide];BT[DIRT]=[T.dirt,T.dirt,T.dirt];BT[STONE]=[T.stone,T.stone,T.stone];BT[SAND]=[T.sand,T.sand,T.sand];
+BT[OAKLOG]=[T.oakTop,T.oakTop,T.oakSide];BT[BIRCHLOG]=[T.birchTop,T.birchTop,T.birchSide];BT[SPRUCELOG]=[T.spruceTop,T.spruceTop,T.spruceSide];
+BT[GRASSH]=BT[GRASS];BT[SANDH]=BT[SAND];
+BT[OAKLEAF]=[T.oakLeaf,T.oakLeaf,T.oakLeaf];BT[BIRCHLEAF]=[T.birchLeaf,T.birchLeaf,T.birchLeaf];BT[SPRUCELEAF]=[T.spruceLeaf,T.spruceLeaf,T.spruceLeaf];
+
+const waterCanvas=document.createElement('canvas');waterCanvas.width=waterCanvas.height=16;
+{const g=waterCanvas.getContext('2d'),d=tile(30,(set,R)=>{fillNoise(set,R,['#3f76e4','#3a6cdc','#4a82ea','#3563d4','#4d86ee'],.4);});
+ for(let i=3;i<1024;i+=4)d[i]=185;g.putImageData(new ImageData(d,16,16),0,0)}
+const waterTex=new THREE.CanvasTexture(waterCanvas);waterTex.magFilter=waterTex.minFilter=THREE.NearestFilter;waterTex.generateMipmaps=false;waterTex.wrapS=waterTex.wrapT=THREE.RepeatWrapping;
+
+const matO=new THREE.MeshBasicMaterial({map:atlas,vertexColors:true});
+const matC=new THREE.MeshBasicMaterial({map:atlas,vertexColors:true,alphaTest:.5,side:THREE.DoubleSide});
+const matW=new THREE.MeshBasicMaterial({map:waterTex,vertexColors:true,transparent:true,depthWrite:false});
+
+// ---------- terep ----------
+// Tavak: szabálytalan alakú, lapos aljú gödrök, körülöttük teljesen lapos part (a talajjal egy szintben álló víz).
+// A dombok csak a lapos zónán kívül, fokozatos átmenettel kezdődnek.
+function hillMask(x,z){const t=Math.max(0,Math.min(1,(vnoise(x/100,z/100,530)-.5)/.22));return t*t*(3-2*t)}   // 0 = sík vidék, 1 = dombos vidék
+const pondCache=new Map();
+function pondAt(a,b){const k=a+','+b;let p=pondCache.get(k);
+ if(!p){const cx=a*56+12+hash(a,b,501)*32,cz=b*56+12+hash(a,b,502)*32;
+  p=(hash(a,b,500)<.97&&hillMask(cx,cz)<.4)?{cx,cz,R:10+hash(a,b,503)*7,s:510+((a*7+b*13)&63)}:{none:true};pondCache.set(k,p)}return p}
+function pondE(x,z){let e=1e9;const gx=Math.floor(x/56),gz=Math.floor(z/56);   // távolság a parttól: negatív = vízben
+ for(let a=gx-1;a<=gx+1;a++)for(let b=gz-1;b<=gz+1;b++){const p=pondAt(a,b);if(p.none)continue;
+  let v=Math.hypot(x-p.cx,z-p.cz)-p.R;if(v<14)v-=(vnoise(x/12,z/12,p.s)-.5)*p.R*.8*Math.min(1,(14-v)/6);
+  if(v<e)e=v}
+ return e}
+function shoreSand(x,z){const e=pondE(x,z);if(e>=5)return false;
+ const f=.55*vnoise(x/14,z/14,525)+.45*vnoise(x/40,z/40,526);if(f<.42)return false;   // ezeken a szakaszokon füves a part
+ return e<(2+2.6*vnoise(x/6,z/6,520))*Math.min(1,(f-.42)/.12)}
+// A felszín magassága fél blokkos egységekben (hh). Páratlan hh = fél blokk magas "lépcső" (slab) az oszlop tetején.
+function rawHH(x,z){const e=pondE(x,z);if(e<0)return 2*SEA-2;                    // lapos tómeder
+ const n=21+(.4+vnoise(x/48,z/48,200)*2.25+vnoise(x/20,z/20,201)*.8+vnoise(x/8,z/8,202)*.3)*hillMask(x,z);
+ const t=Math.max(0,Math.min(1,(e-5)/14)),w=1-t*t*(3-2*t);                      // w=1: teljesen lapos a part mentén
+ return Math.floor(2*(21+(n-21)*(1-w)))+2}
+function surfHH(x,z){const hh=rawHH(x,z);return ((hh&1)&&isTreeCell(x,z))?hh+1:hh}   // fa alatt mindig teljes blokk
+function terrainHeight(x,z){return ((surfHH(x,z)+1)>>1)-1}                         // a legfelső blokk indexe
+// ---------- fák ----------
+function treeLimit(x,z){return .014+vnoise(x/70,z/70,301)*.05}
+function treeCand(x,z){return hash(x,z,1)<treeLimit(x,z)&&(((rawHH(x,z)+1)>>1)-1)>=SEA&&pondE(x,z)>6}
+function isTreeCell(x,z){
+ if(!treeCand(x,z))return false;const own=hash(x,z,88);
+ for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){if(!dx&&!dz)continue;const nx=x+dx,nz=z+dz;if(!treeCand(nx,nz))continue;
+  const o=hash(nx,nz,88);if(o>own||(o===own&&(nx<x||(nx===x&&nz<z))))return false}
+ return true}
+function treeKind(x,z){const tn=vnoise(x/110,z/110,310),r=hash(x,z,311);if(tn<.40)return r<.9?0:1;if(tn<.62)return r<.78?1:0;return r<.86?2:0}
+
+// ---------- fény ----------
+const BR=new Float32Array(16);for(let l=0;l<16;l++){const f=1-l/15;BR[l]=.2+.8*((1-f)/(f*3+1))}
+const AOT=[.5,.68,.84,1];
+const FACES=[
+ {n:[1,0,0],v:[[1,0,1],[1,0,0],[1,1,0],[1,1,1]],sh:.6,k:2,a1:1,a2:2},
+ {n:[-1,0,0],v:[[0,0,0],[0,0,1],[0,1,1],[0,1,0]],sh:.6,k:2,a1:1,a2:2},
+ {n:[0,1,0],v:[[0,1,1],[1,1,1],[1,1,0],[0,1,0]],sh:1,k:0,a1:0,a2:2},
+ {n:[0,-1,0],v:[[0,0,0],[1,0,0],[1,0,1],[0,0,1]],sh:.5,k:1,a1:0,a2:2},
+ {n:[0,0,1],v:[[0,0,1],[1,0,1],[1,1,1],[0,1,1]],sh:.8,k:2,a1:0,a2:1},
+ {n:[0,0,-1],v:[[1,0,0],[0,0,0],[0,1,0],[1,1,0]],sh:.8,k:2,a1:0,a2:1}
+];
+const UVC=[[0,0],[1,0],[1,1],[0,1]];
+const newBuf=()=>({p:[],c:[],u:[],i:[],n:0});
+function pushQuad(buf,P,C,UV,flip){const b=buf.n;for(let k=0;k<4;k++){buf.p.push(P[k][0],P[k][1],P[k][2]);buf.c.push(C[k],C[k],C[k]);buf.u.push(UV[k][0],UV[k][1])}
+ if(flip)buf.i.push(b+1,b+2,b+3,b+1,b+3,b);else buf.i.push(b,b+1,b+2,b,b+2,b+3);buf.n+=4}
+function mkGeo(buf){if(!buf.n)return null;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(buf.p,3));
+ g.setAttribute('color',new THREE.Float32BufferAttribute(buf.c,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(buf.u,2));g.setIndex(buf.i);g.computeBoundingSphere();return g}
+
+// ---------- chunk építés ----------
+const chunks=new Map();
+function buildChunk(cx,cz){
+ const B=new Uint8Array(SZ*SZ*H),X0=cx*CHUNK-PAD,Z0=cz*CHUNK-PAD,at=(lx,y,lz)=>(y*SZ+lz)*SZ+lx;
+ const hm=new Int16Array(SZ*SZ);let minH=999,maxH=0;
+ for(let lz=0;lz<SZ;lz++)for(let lx=0;lx<SZ;lx++){
+  const hh=surfHH(X0+lx,Z0+lz),h=((hh+1)>>1)-1,odd=hh&1;hm[lz*SZ+lx]=h;if(h<minH)minH=h;if(h>maxH)maxH=h;
+  const sandy=hh<=2*SEA||(hh===2*SEA+2&&shoreSand(X0+lx,Z0+lz));
+  for(let y=0;y<=h;y++)B[at(lx,y,lz)]=y===h?(sandy?(odd?SANDH:SAND):(odd?GRASSH:GRASS)):y>=h-3?(sandy?SAND:DIRT):STONE;
+  for(let y=h+1;y<=SEA;y++)B[at(lx,y,lz)]=WATER;
+ }
+ let hiY=maxH+2;
+ const put=(wx,y,wz,id,force)=>{const lx=wx-X0,lz=wz-Z0;if(lx<0||lz<0||lx>=SZ||lz>=SZ||y<0||y>=H)return;const i=at(lx,y,lz),cur=B[i];
+  if(cur===AIR||(force&&isLeaf(cur))){B[i]=id;if(y>hiY)hiY=y}};
+ for(let oz=Z0-3;oz<Z0+SZ+3;oz++)for(let ox=X0-3;ox<X0+SZ+3;ox++){
+  if(!isTreeCell(ox,oz))continue;
+  const b=terrainHeight(ox,oz)+1,kind=treeKind(ox,oz);
+  if(kind!==2){
+   const tH=(kind===0?6:7)+Math.floor(hash(ox,oz,40)*3),log=kind===0?OAKLOG:BIRCHLOG,leaf=kind===0?OAKLEAF:BIRCHLEAF;
+   for(let dy=-3;dy<=0;dy++){const y=b+tH+dy,r=dy<=-2?2:1;
+    for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){
+     if(Math.abs(dx)===r&&Math.abs(dz)===r&&(dy===0||hash(ox+dx,oz+dz,53+dy)<.5))continue;
+     put(ox+dx,y,oz+dz,leaf,false)}}
+   for(let t=0;t<tH;t++)put(ox,b+t,oz,log,true);
+  }else{
+   const tH=7+Math.floor(hash(ox,oz,41)*4),pat=[0,1,2,1,2,3,2,3,2];
+   for(let k=0;tH-k>=3;k++){const y=b+tH-k,r=pat[Math.min(k,pat.length-1)];
+    for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){if(r>0&&Math.abs(dx)===r&&Math.abs(dz)===r)continue;put(ox+dx,y,oz+dz,SPRUCELEAF,false)}}
+   for(let t=0;t<tH;t++)put(ox,b+t,oz,SPRUCELOG,true);
+  }
+ }
+ // talajtakaró növények
+ for(let lz=0;lz<SZ;lz++)for(let lx=0;lx<SZ;lx++){
+  const wx=X0+lx,wz=Z0+lz,h=hm[lz*SZ+lx];if(h+1>=H-4)continue;const i=at(lx,h+1,lz);if(B[i]!==AIR)continue;
+  if(h===SEA){
+   if((B[at(lx,h,lz)]===SAND||B[at(lx,h,lz)]===GRASS)&&hash(wx,wz,30)<.2&&(terrainHeight(wx+1,wz)<SEA||terrainHeight(wx-1,wz)<SEA||terrainHeight(wx,wz+1)<SEA||terrainHeight(wx,wz-1)<SEA)){
+    const ch=1+Math.floor(hash(wx,wz,31)*3);for(let q=0;q<ch;q++)B[at(lx,h+1+q,lz)]=CANE;continue}
+   if(B[at(lx,h,lz)]!==GRASS)continue}
+  else if(h<SEA)continue;
+  const r=hash(wx,wz,20),tn=vnoise(wx/110,wz/110,310);
+  if(r<.17)B[i]=(tn>.62&&hash(wx,wz,21)<.45)?FERN:TALLGRASS;
+  else if(r<.181){const q=hash(wx,wz,22);B[i]=q<.34?DANDELION:q<.68?POPPY:q<.88?AZURE:ORCHID}
+  else if(r>.9975)B[i]=hash(wx,wz,24)<.5?BROWNM:REDM;
+ }
+ // égi fény: oszloponként lefelé; levél -1, víz -2, tömör blokk 0; majd oldalirányú terjedés
+ const loY=Math.max(0,minH-1),L=new Uint8Array(SZ*SZ*H).fill(15);
+ for(let lz=0;lz<SZ;lz++)for(let lx=0;lx<SZ;lx++){let cur=15;
+  for(let y=hiY;y>=loY;y--){const i=at(lx,y,lz),b=B[i];
+   if(isOpaque(b)){cur=0;L[i]=0}else{if(isLeaf(b))cur=Math.max(0,cur-1);else if(b===WATER)cur=Math.max(0,cur-2);L[i]=cur}}}
+ for(let pass=0;pass<4;pass++)for(let y=loY;y<=hiY;y++)for(let lz=1;lz<SZ-1;lz++)for(let lx=1;lx<SZ-1;lx++){
+  const i=at(lx,y,lz);if(isOpaque(B[i]))continue;
+  const m=Math.max(L[i-1],L[i+1],L[i-SZ],L[i+SZ])-1;if(m>L[i])L[i]=m}
+ // háló
+ const O=newBuf(),C=newBuf(),Wb=newBuf();
+ const blk=(lx,y,lz)=>y<0?STONE:y>=H?AIR:B[at(lx,y,lz)],lgt=(lx,y,lz)=>y>=H?15:y<0?0:L[at(lx,y,lz)];
+ for(let y=loY;y<=hiY;y++)for(let lz=PAD;lz<PAD+CHUNK;lz++)for(let lx=PAD;lx<PAD+CHUNK;lx++){
+  const b=B[at(lx,y,lz)];if(!b)continue;
+  const wx=cx*CHUNK+lx-PAD,wz=cz*CHUNK+lz-PAD;
+  if(b>=TALLGRASS&&b<=CANE){ // keresztsíkos növény
+   const br=BR[L[at(lx,y,lz)]],tu=TILEUV[b+2],dy=blk(lx,y-1,lz)>=GRASSH?-.5:0,ox=b===CANE?0:(hash(wx,wz,80)-.5)*.5,oz=b===CANE?0:(hash(wx,wz,81)-.5)*.5,x=wx+ox,z=wz+oz;
+   const UV=[[tu[0],tu[1]],[tu[2],tu[1]],[tu[2],tu[3]],[tu[0],tu[3]]],cl=[br,br,br,br];
+   pushQuad(C,[[x+.15,y+dy,z+.15],[x+.85,y+dy,z+.85],[x+.85,y+dy+1,z+.85],[x+.15,y+dy+1,z+.15]],cl,UV,false);
+   pushQuad(C,[[x+.85,y+dy,z+.15],[x+.15,y+dy,z+.85],[x+.15,y+dy+1,z+.85],[x+.85,y+dy+1,z+.15]],cl,UV,false);
+   continue}
+  if(b===WATER){
+   const up=blk(lx,y+1,lz);if(up===WATER||isOpaque(up))continue;
+   const br=BR[lgt(lx,y+1,lz)],yy=y+1;
+   pushQuad(Wb,[[wx,yy,wz+1],[wx+1,yy,wz+1],[wx+1,yy,wz],[wx,yy,wz]],[br,br,br,br],UVC,false);continue}
+  const leaf=isLeaf(b),slab=b>=GRASSH,hg=slab?.5:1,buf=leaf?C:O,tl=BT[b];
+  for(let f=0;f<6;f++){
+   const F=FACES[f],n=F.n,nb=blk(lx+n[0],y+n[1],lz+n[2]);
+   if(isOpaque(nb)||(leaf&&isLeaf(nb))||(slab&&nb>=GRASSH))continue;
+   const fx=lx+n[0],fy=y+n[1],fz=lz+n[2],Lf=BR[lgt(fx,fy,fz)],a1=F.a1,a2=F.a2,cols=[0,0,0,0],P=[];
+   for(let k=0;k<4;k++){const v=F.v[k],d1=v[a1]?1:-1,d2=v[a2]?1:-1,p1=[fx,fy,fz],p2=[fx,fy,fz],pc=[fx,fy,fz];
+    p1[a1]+=d1;p2[a2]+=d2;pc[a1]+=d1;pc[a2]+=d2;
+    const o1=isOpaque(blk(p1[0],p1[1],p1[2])),o2=isOpaque(blk(p2[0],p2[1],p2[2])),oc=isOpaque(blk(pc[0],pc[1],pc[2]));
+    const l1=o1?Lf:BR[lgt(p1[0],p1[1],p1[2])],l2=o2?Lf:BR[lgt(p2[0],p2[1],p2[2])],lc=(oc||(o1&&o2))?Lf:BR[lgt(pc[0],pc[1],pc[2])];
+    const ao=(o1&&o2)?0:3-((o1?1:0)+(o2?1:0)+(oc?1:0));
+    cols[k]=F.sh*AOT[ao]*((Lf+l1+l2+lc)/4);
+    P.push([wx+v[0],y+v[1]*hg,wz+v[2]])}
+   const tu=TILEUV[tl[F.k]],rot=(f===2&&(b<=SAND||slab))?Math.floor(hash(wx,wz,77)*4):0,UV=[],tv0=(slab&&F.k===2)?(tu[1]+tu[3])/2:tu[1];
+   for(let k=0;k<4;k++){const c=UVC[(k+rot)%4];UV.push([tu[0]+(tu[2]-tu[0])*c[0],tv0+(tu[3]-tv0)*c[1]])}
+   pushQuad(buf,P,cols,UV,cols[0]+cols[2]<cols[1]+cols[3]);
+  }
+ }
+ const group=new THREE.Group();
+ for(const [buf,mat] of [[O,matO],[C,matC],[Wb,matW]]){const g=mkGeo(buf);if(g){const m=new THREE.Mesh(g,mat);if(mat===matW)m.renderOrder=2;group.add(m)}}
+ scene.add(group);
+ return {cx,cz,B,group};
+}
+function disposeChunk(c){scene.remove(c.group);c.group.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
+function getBlock(x,y,z){if(y<0||y>=H)return 0;const c=chunks.get((x>>4)+','+(z>>4));if(!c)return 0;return c.B[(y*SZ+((z&15)+PAD))*SZ+((x&15)+PAD)]}
+
+// ---------- chunkok betöltése ----------
+const player={x:0,z:0,heading:0,lookYaw:0,pitch:0,F:0};
+const actions={forward:false,backward:false,turnLeft:false,turnRight:false};
+let queue=[],lastPC=null;
+function planChunks(){const px=Math.floor(player.x/CHUNK),pz=Math.floor(player.z/CHUNK),R2=(VIEW+.5)*(VIEW+.5);
+ for(const [k,c] of chunks){const dx=c.cx-px,dz=c.cz-pz;if(dx*dx+dz*dz>R2+6){disposeChunk(c);chunks.delete(k)}}
+ queue=[];for(let dx=-VIEW;dx<=VIEW;dx++)for(let dz=-VIEW;dz<=VIEW;dz++){const d=dx*dx+dz*dz;if(d>R2)continue;const cx=px+dx,cz=pz+dz;if(!chunks.has(cx+','+cz))queue.push([d,cx,cz])}
+ queue.sort((a,b)=>a[0]-b[0])}
+function pump(ms,minCount=0){const t0=performance.now();let n=0;
+ while(queue.length&&(n<minCount||performance.now()-t0<ms)){const [,cx,cz]=queue.shift(),k=cx+','+cz;if(!chunks.has(k)){chunks.set(k,buildChunk(cx,cz));n++}}}
+function updateChunks(){const pc=Math.floor(player.x/CHUNK)+','+Math.floor(player.z/CHUNK);if(pc!==lastPC){lastPC=pc;planChunks()}pump(5)}
+
+// ---------- mozgás, ütközés (blokkrácson, automatikus lépcsőzés 1 blokkig) ----------
+const PR=.3;
+function standLevel(x,z){let m=0;for(let ix=Math.floor(x-PR);ix<=Math.floor(x+PR);ix++)for(let iz=Math.floor(z-PR);iz<=Math.floor(z+PR);iz++){const t=surfHH(ix,iz);if(t>m)m=t}return m/2}
+function blockedAt(x,z,F,ms=1){
+ const x0=Math.floor(x-PR),x1=Math.floor(x+PR),z0=Math.floor(z-PR),z1=Math.floor(z+PR);let G=0;
+ for(let ix=x0;ix<=x1;ix++)for(let iz=z0;iz<=z1;iz++){const hh=surfHH(ix,iz);if(hh<=2*SEA)return true;if(hh>G)G=hh}
+ G/=2;if(G-F>ms)return true;                    // túl magas lépcső
+ const y0=Math.floor(G),y1=Math.floor(G+1.79);
+ for(let ix=x0;ix<=x1;ix++)for(let iz=z0;iz<=z1;iz++)for(let y=y0;y<=y1;y++){const bl=getBlock(ix,y,iz);if(bl>=1&&bl<=10)return true}
+ return false}
+function findSpawn(){
+ for(let i=0;i<3000;i++){const a=i*2.399,r=Math.sqrt(i)*1.4,x=Math.floor(Math.cos(a)*r),z=Math.floor(Math.sin(a)*r);let ok=true;
+  for(let dx=-3;dx<=3&&ok;dx++)for(let dz=-3;dz<=3&&ok;dz++){if(terrainHeight(x+dx,z+dz)<SEA||pondE(x+dx,z+dz)<4||isTreeCell(x+dx,z+dz))ok=false}
+  if(ok){player.x=x+.5;player.z=z+.5;player.heading=hash(x,z,92)*Math.PI*2;return}}
+ player.x=.5;player.z=.5}
+findSpawn();player.F=standLevel(player.x,player.z);
+let camY=player.F+1.62;
+updateChunks();pump(0,13); // az első képkockára a közeli chunkok készen álljanak, a többi fokozatosan töltődik
+
+// ---------- ég: színátmenetes kupola, nap, hold, csillagok, felhők ----------
+const skyGeo=new THREE.SphereGeometry(250,24,16),skyPos=skyGeo.attributes.position,skyN=skyPos.count,skyDir=new Float32Array(skyN*3);
+for(let i=0;i<skyN;i++){skyDir[i*3]=skyPos.getX(i)/250;skyDir[i*3+1]=skyPos.getY(i)/250;skyDir[i*3+2]=skyPos.getZ(i)/250}
+skyGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(skyN*3),3));
+const sky=new THREE.Mesh(skyGeo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false,depthTest:false}));
+sky.renderOrder=-10;sky.frustumCulled=false;scene.add(sky);
+function pixTex(c){const t=new THREE.CanvasTexture(c);t.magFilter=t.minFilter=THREE.NearestFilter;t.generateMipmaps=false;return t}
+const sunCanvas=document.createElement('canvas');sunCanvas.width=sunCanvas.height=32;
+{const g=sunCanvas.getContext('2d');g.fillStyle='#fff1a8';g.fillRect(0,0,32,32);g.fillStyle='#fff9cc';g.fillRect(4,4,24,24);g.fillStyle='#ffffee';g.fillRect(9,9,14,14)}
+const moonCanvas=document.createElement('canvas');moonCanvas.width=moonCanvas.height=32;
+{const g=moonCanvas.getContext('2d');g.fillStyle='#e6ebf2';g.fillRect(0,0,32,32);g.fillStyle='#f4f7fb';g.fillRect(3,3,26,26);
+ g.fillStyle='#c9d0db';for(const [x,y,w,h] of [[6,7,7,5],[18,5,6,6],[20,17,8,7],[7,19,6,6],[14,13,4,4],[11,26,5,3],[25,10,3,3]])g.fillRect(x,y,w,h);
+ g.fillStyle='#d9dfe8';for(const [x,y,w,h] of [[4,12,3,3],[16,22,3,3],[24,24,4,3],[12,3,4,3]])g.fillRect(x,y,w,h)}
+const sunMat=new THREE.MeshBasicMaterial({map:pixTex(sunCanvas),fog:false,depthWrite:false,depthTest:false});
+const moonMat=new THREE.MeshBasicMaterial({map:pixTex(moonCanvas),fog:false,depthWrite:false,depthTest:false});
+const sunGroup=new THREE.Group(),sunMesh=new THREE.Mesh(new THREE.PlaneGeometry(60,60),sunMat),moonMesh=new THREE.Mesh(new THREE.PlaneGeometry(44,44),moonMat);
+sunMesh.renderOrder=-9;moonMesh.renderOrder=-9;sunMesh.frustumCulled=false;moonMesh.frustumCulled=false;sunGroup.add(sunMesh,moonMesh);scene.add(sunGroup);
+const starGeo=new THREE.BufferGeometry();
+{const R=rng(7),N=420,pp=new Float32Array(N*3),cc=new Float32Array(N*3);
+ for(let i=0;i<N;i++){const y=R()*2-1,r=Math.sqrt(1-y*y),a=R()*Math.PI*2,v=.55+R()*.45;pp[i*3]=Math.cos(a)*r*240;pp[i*3+1]=y*240;pp[i*3+2]=Math.sin(a)*r*240;cc[i*3]=cc[i*3+1]=v;cc[i*3+2]=Math.min(1,v+.08)}
+ starGeo.setAttribute('position',new THREE.BufferAttribute(pp,3));starGeo.setAttribute('color',new THREE.BufferAttribute(cc,3))}
+const starMat=new THREE.PointsMaterial({size:2.2*Math.min(devicePixelRatio||1,COARSE?1.5:2),sizeAttenuation:false,vertexColors:true,transparent:true,opacity:0,fog:false,depthWrite:false,depthTest:true});
+const starTilt=new THREE.Group(),starPts=new THREE.Points(starGeo,starMat);starPts.frustumCulled=false;starTilt.rotation.x=.742;starTilt.add(starPts);scene.add(starTilt);   // az égtengely Budapestnél kb. 47,5 fokra áll
+
+const CLOUD_Y=78,CELL=12,CR=11;
+function cloudCell(i,j){return vnoise(i/3.4,j/3.4,400)*.75+hash(i,j,401)*.25>.58}
+const cloudMat=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.85,fog:false,depthWrite:false});
+let cloudMesh=null,cloudI=1e9,cloudJ=1e9;
+function buildClouds(I,J){
+ if(cloudMesh){scene.remove(cloudMesh);cloudMesh.geometry.dispose()}
+ const buf=newBuf(),has=(i,j)=>cloudCell(I+i,J+j),TH=4;
+ for(let i=-CR;i<=CR;i++)for(let j=-CR;j<=CR;j++){if(!has(i,j))continue;const x=i*CELL,z=j*CELL,x1=x+CELL,z1=z+CELL,w=[1,1,1,1];
+  const q=(P,s)=>pushQuad(buf,P,[s,s,s,s],UVC,false);
+  q([[x,TH,z1],[x1,TH,z1],[x1,TH,z],[x,TH,z]],1);q([[x,0,z],[x1,0,z],[x1,0,z1],[x,0,z1]],.7);
+  if(!has(i+1,j))q([[x1,0,z1],[x1,0,z],[x1,TH,z],[x1,TH,z1]],.9);
+  if(!has(i-1,j))q([[x,0,z],[x,0,z1],[x,TH,z1],[x,TH,z]],.9);
+  if(!has(i,j+1))q([[x,0,z1],[x1,0,z1],[x1,TH,z1],[x,TH,z1]],.8);
+  if(!has(i,j-1))q([[x1,0,z],[x,0,z],[x,TH,z],[x1,TH,z]],.8)}
+ const g=mkGeo(buf);if(!g){cloudMesh=null;return}cloudMesh=new THREE.Mesh(g,cloudMat);cloudMesh.renderOrder=3;cloudMesh.frustumCulled=false;scene.add(cloudMesh)}
+
+// ---------- madarak: blokkos, Minecraft-modell stílusú, pixeles tollazattal ----------
+const birdCanvas=document.createElement('canvas');birdCanvas.width=birdCanvas.height=8;
+{const g=birdCanvas.getContext('2d'),R=rng(99),pal=['#4a4a52','#55555e','#3f3f47','#5e5e68','#35353c'];for(let y=0;y<8;y++)for(let x=0;x<8;x++){g.fillStyle=pick(R,pal);g.fillRect(x,y,1,1)}}
+const birdTex=new THREE.CanvasTexture(birdCanvas);birdTex.magFilter=birdTex.minFilter=THREE.NearestFilter;birdTex.generateMipmaps=false;
+const FSH=[.6,.6,1,.5,.8,.8]; // lapok árnyalása, mint a blokkoknál
+const featherMats=FSH.map(v=>new THREE.MeshBasicMaterial({map:birdTex,color:new THREE.Color(v,v,v)}));
+const beakMats=FSH.map(v=>new THREE.MeshBasicMaterial({color:new THREE.Color(.92*v,.62*v,.16*v)}));
+function bbox(w,h,d,mats,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mats);m.position.set(x,y,z);return m}
+function makeBird(){
+ const g=new THREE.Group();
+ g.add(bbox(.26,.22,.55,featherMats,0,0,0),bbox(.2,.2,.2,featherMats,0,.1,.34),bbox(.07,.06,.12,beakMats,0,.07,.5),bbox(.16,.03,.24,featherMats,0,.02,-.38));
+ const wl=new THREE.Group(),wr=new THREE.Group();wl.position.set(.13,.09,0);wr.position.set(-.13,.09,0);
+ wl.add(bbox(.52,.03,.3,featherMats,.26,0,0));wr.add(bbox(.52,.03,.3,featherMats,-.26,0,0));g.add(wl,wr);
+ g.scale.setScalar(1.56);g.rotation.order='YXZ';g.userData={wl,wr};scene.add(g);return g}
+const birds=[{m:makeBird(),R:19,dir:1,ph:0,alt:8},{m:makeBird(),R:27,dir:-1,ph:2.6,alt:12}];
+function updateBirds(now){const t=now*.001;
+ birds.forEach((b,i)=>{const th=b.dir*(t*(4.6/b.R))+b.ph,m=b.m;
+  m.position.set(player.x+Math.cos(th)*b.R,camY+b.alt+Math.sin(t*.6+i*2)*1.4,player.z+Math.sin(th)*b.R);
+  m.rotation.y=Math.atan2(-Math.sin(th)*b.dir,Math.cos(th)*b.dir);
+  const amp=Math.max(0,Math.min(1,(Math.sin(t*.45+i*2)+.35)*2)),a=Math.sin(t*13+i)*.75*amp;
+  m.userData.wl.rotation.z=a;m.userData.wr.rotation.z=-a})}
+
+// ---------- nappal és éjszaka: budapesti idő, a naptár szerinti napkelte/napnyugta ----------
+// Az időt a készülék órájából veszi (nem kell internet), a napkelte és napnyugta Budapest földrajzi helyéből és a dátumból számolódik.
+const bpFmt=(()=>{try{return new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Budapest',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric',hourCycle:'h23'})}catch(e){return null}})();
+function lastSunday(y,m){const d=new Date(Date.UTC(y,m+1,0));return Date.UTC(y,m,d.getUTCDate()-d.getUTCDay(),1)}
+function bpParts(ms){
+ if(bpFmt){const o={};for(const p of bpFmt.formatToParts(new Date(ms)))if(p.type!=='literal')o[p.type]=+p.value;
+  return {y:o.year,m:o.month,d:o.day,off:(Date.UTC(o.year,o.month-1,o.day,o.hour%24,o.minute,o.second)-Math.floor(ms/1000)*1000)/60000}}
+ const u=new Date(ms),y=u.getUTCFullYear(),dst=ms>=lastSunday(y,2)&&ms<lastSunday(y,9),w=new Date(ms+(dst?120:60)*60000);
+ return {y:w.getUTCFullYear(),m:w.getUTCMonth()+1,d:w.getUTCDate(),off:dst?120:60}}
+function calcSun(y,m,d,off){
+ const N=Math.round((Date.UTC(y,m-1,d)-Date.UTC(y,0,0))/864e5),g=2*Math.PI/365*(N-1),
+  eq=229.18*(.000075+.001868*Math.cos(g)-.032077*Math.sin(g)-.014615*Math.cos(2*g)-.040849*Math.sin(2*g)),
+  dec=.006918-.399912*Math.cos(g)+.070257*Math.sin(g)-.006758*Math.cos(2*g)+.000907*Math.sin(2*g)-.002697*Math.cos(3*g)+.00148*Math.sin(3*g),
+  lat=47.4979*Math.PI/180,lon=19.0402,
+  c=Math.cos(90.833*Math.PI/180)/(Math.cos(lat)*Math.cos(dec))-Math.tan(lat)*Math.tan(dec),
+  ha=Math.acos(Math.max(-1,Math.min(1,c)))*180/Math.PI;
+ return {rise:720-4*(lon+ha)-eq+off,set:720-4*(lon-ha)-eq+off,elev:Math.PI/2-lat+dec}}
+// teszteléshez: a webcím végére írt ?ido=22:30 az adott budapesti időt mutatja (normál használatban nem kell)
+let shiftMs=0;
+{const q=new URLSearchParams(location.search).get('ido'),mt=q&&/^(\d{1,2})[:.](\d{2})$/.exec(q);
+ if(mt){const now=Date.now(),p=bpParts(now),wall=(((now/60000+p.off)%1440)+1440)%1440;shiftMs=((+mt[1]*60+ +mt[2])-wall)*60000}}
+const ss=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+const L3=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const DAY={zen:[.4706,.6549,1],hor:[.7529,.8471,1],tint:[1,1,1],cloud:[1,1,1]};
+const NIGHT={zen:[.04,.07,.2],hor:[.11,.17,.34],tint:[.4,.48,.72],cloud:[.24,.3,.5]};   // éjszaka: kék holdfény, nagyjából a nappali fényerő fele
+const WARM=[.95,.56,.3];
+let sunT=null,dateKey='',tzOff=60,lastTzMs=-1e12,lastPaint=-1e9,S={twi:0,fog:[0,0,0],zen:[0,0,0],sd:[1,0,0]};
+function paintSky(){const arr=skyGeo.attributes.color.array,{fog,zen,twi,sd}=S,hl=Math.hypot(sd[0],sd[2])||1,sx=sd[0]/hl,sz=sd[2]/hl;
+ for(let i=0;i<skyN;i++){const dx=skyDir[i*3],dy=skyDir[i*3+1],dz=skyDir[i*3+2],t=ss(0,.6,dy);
+  let r=fog[0]+(zen[0]-fog[0])*t,g=fog[1]+(zen[1]-fog[1])*t,b=fog[2]+(zen[2]-fog[2])*t;
+  if(twi>.002){const hh=Math.hypot(dx,dz)||1,dot=(dx*sx+dz*sz)/hh;if(dot>0){const k=twi*Math.pow(dot,3)*(1-ss(0,.5,Math.max(dy,0)))*.8;r+=(WARM[0]-r)*k;g+=(WARM[1]-g)*k;b+=(WARM[2]-b)*k}}
+  arr[i*3]=r;arr[i*3+1]=g;arr[i*3+2]=b}
+ skyGeo.attributes.color.needsUpdate=true}
+function updateSky(now,force){
+ const ms=Date.now()+shiftMs;
+ if(force||ms-lastTzMs>1000){lastTzMs=ms;const p=bpParts(ms);tzOff=p.off;const key=p.y+'-'+p.m+'-'+p.d;if(key!==dateKey){dateKey=key;sunT=calcSun(p.y,p.m,p.d,tzOff)}}
+ const wall=(((ms/60000+tzOff)%1440)+1440)%1440,rise=sunT.rise,set=sunT.set,elev=sunT.elev;
+ const dayK=ss(rise-25,rise+25,wall)*(1-ss(set-25,set+25,wall)),twi=1-Math.abs(2*dayK-1);
+ // nap: keletről nyugatra halad, délen magasabban
+ const ph=Math.PI*(wall-rise)/(set-rise),sd=[Math.cos(ph),Math.sin(ph)*Math.sin(elev),-Math.sin(ph)*Math.cos(elev)],sunVis=ph>-.06&&ph<Math.PI+.06;
+ sunMesh.visible=sunVis;if(sunVis){sunMesh.position.set(sd[0],sd[1],sd[2]).multiplyScalar(200);sunMesh.lookAt(sunGroup.position);
+  const h=ss(0,.35,sd[1]);sunMat.color.setRGB(1,.72+.28*h,.45+.55*h)}
+ // hold: napnyugtától napkeltéig ugyanazon az íven, mindig telihold
+ const nl=1440-(set-rise),u=wall>=set?wall-set:(wall<rise?wall+1440-set:-1);
+ moonMesh.visible=u>=0;if(u>=0){const pm=Math.PI*Math.min(1,u/nl);moonMesh.position.set(Math.cos(pm),Math.sin(pm)*.819,-Math.sin(pm)*.574).multiplyScalar(200);moonMesh.lookAt(sunGroup.position)}
+ // színek
+ const fog=L3(L3(NIGHT.hor,DAY.hor,dayK),WARM,twi*.5),zen=L3(L3(NIGHT.zen,DAY.zen,dayK),[.5,.35,.55],twi*.18);
+ S={twi,fog,zen,sd};
+ scene.background.setRGB(fog[0],fog[1],fog[2]);scene.fog.color.setRGB(fog[0],fog[1],fog[2]);
+ const bt=L3(NIGHT.tint,DAY.tint,dayK),tn=[bt[0],bt[1]*(1-.1*twi),bt[2]*(1-.28*twi)];
+ matO.color.setRGB(tn[0],tn[1],tn[2]);matC.color.setRGB(tn[0],tn[1],tn[2]);matW.color.setRGB(tn[0],tn[1],tn[2]);
+ const ct=L3(NIGHT.cloud,DAY.cloud,dayK);cloudMat.color.setRGB(ct[0],ct[1]*(1-.12*twi),ct[2]*(1-.3*twi));
+ starMat.opacity=Math.max(0,Math.min(1,(.6-dayK)/.5));starPts.rotation.y=now*.0000012;
+ for(const b of birds)b.m.visible=dayK>.55;   // éjszaka a madarak alszanak
+ sky.position.copy(camera.position);sunGroup.position.copy(camera.position);starTilt.position.copy(camera.position);
+ if(force||now-lastPaint>120){lastPaint=now;paintSky()}}
+
+// ---------- vezérlés (változatlan) ----------
+let last=performance.now(),look=null,drift=0,stuckT=0;
+function setAction(name,value,el){actions[name]=value;if(el)el.classList.toggle('down',value)}
+document.querySelectorAll('.key').forEach(el=>{const a=el.dataset.action;el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);setAction(a,true,el)});for(const ev of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(ev,()=>setAction(a,false,el))});
+document.getElementById('resetView').addEventListener('pointerdown',e=>{e.preventDefault();player.lookYaw=0;player.pitch=0});
+const keyMap={ArrowUp:'forward',ArrowDown:'backward',ArrowLeft:'turnLeft',ArrowRight:'turnRight'};addEventListener('keydown',e=>{if(keyMap[e.key]){e.preventDefault();setAction(keyMap[e.key],true)}});addEventListener('keyup',e=>{if(keyMap[e.key]){e.preventDefault();setAction(keyMap[e.key],false)}});addEventListener('blur',()=>Object.keys(actions).forEach(a=>setAction(a,false)));
+canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;look={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!look||look.id!==e.pointerId)return;const dx=e.clientX-look.x,dy=e.clientY-look.y;player.lookYaw-=dx*.004;player.pitch=Math.max(-1.15,Math.min(1.15,player.pitch-dy*.0035));look.x=e.clientX;look.y=e.clientY});function endLook(e){if(look&&look.id===e.pointerId)look=null}canvas.addEventListener('pointerup',endLook);canvas.addEventListener('pointercancel',endLook);canvas.addEventListener('lostpointercapture',endLook);
+
+function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;
+ if(actions.turnLeft)player.heading+=1.55*dt;if(actions.turnRight)player.heading-=1.55*dt;
+ const move=(actions.forward?1:0)-(actions.backward?1:0);
+ if(move){const distance=move*3.25*dt,steps=Math.max(1,Math.ceil(Math.abs(distance)/.07));
+  const sx=-Math.sin(player.heading)*distance/steps,sz=-Math.cos(player.heading)*distance/steps,bx=player.x,bz=player.z,ms=stuckT>1?3:1;
+  for(let s=0;s<steps;s++){const nx=player.x+sx,nz=player.z+sz;
+   if(!blockedAt(nx,nz,player.F,ms)){player.x=nx;player.z=nz}
+   else{if(!blockedAt(nx,player.z,player.F,ms))player.x=nx;if(!blockedAt(player.x,nz,player.F,ms))player.z=nz}
+   player.F=standLevel(player.x,player.z)}
+  stuckT=(Math.abs(player.x-bx)+Math.abs(player.z-bz)<1e-5)?stuckT+dt:0;
+ }else stuckT=0;
+ updateChunks();
+ const target=player.F+1.62;camY+=(target-camY)*Math.min(1,dt*14);
+ camera.position.set(player.x,camY,player.z);camera.rotation.order='YXZ';camera.rotation.y=player.heading+player.lookYaw;camera.rotation.x=player.pitch;
+ updateSky(now);
+ drift+=dt*.9;const I=Math.floor((player.x-drift)/CELL),J=Math.floor(player.z/CELL);
+ if(I!==cloudI||J!==cloudJ){cloudI=I;cloudJ=J;buildClouds(I,J)}
+ if(cloudMesh)cloudMesh.position.set(I*CELL+drift,CLOUD_Y,J*CELL);
+ updateBirds(now);
+ waterTex.offset.x=(now*.00002)%1;waterTex.offset.y=(now*.000012)%1;
+ renderer.render(scene,camera)}
+camera.position.set(player.x,camY,player.z);updateSky(performance.now(),true);
+requestAnimationFrame(animate);
+// Automatikus méretezés nagy képernyőkre (tévé, nagy monitor, képernyőtükrözés): 1366x768 az alapméret.
+// Csak akkor nagyít, ha a képernyő egyértelműen nagyobb; telefonon, táblagépen és laptopon marad 1.
+function fitScale(){const raw=Math.min(innerWidth/1366,innerHeight/768);document.documentElement.style.setProperty('--s',raw>=1.15?Math.round(raw*100)/100:1)}
+fitScale();
+function resize(){fitScale();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio||1,COARSE?1.5:2));renderer.setSize(innerWidth,innerHeight,false)}
+addEventListener('resize',resize);addEventListener('orientationchange',resize);
+</script>
+</body></html>
