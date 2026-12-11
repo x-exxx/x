@@ -10,6 +10,14 @@
 <style>
 * {box-sizing:border-box}
 
+/* A tábla mérete: a képernyő szélességéhez ÉS magasságához is igazodik.
+   240px = a tábla fölötti/alatti elemek (szintek, státusz, gombok, margók) helye. */
+:root {
+  --size:min(92vw,560px);
+  --size:min(92vw,calc(100vh - 240px),640px);
+  --size:min(92vw,calc(100dvh - 240px),640px);
+}
+
 body {
   margin:0;
   padding:18px 10px 30px;
@@ -24,7 +32,8 @@ body {
   justify-content:center;
   gap:6px;
   margin:0 auto 15px;
-  max-width:560px;
+  width:var(--size);
+  max-width:var(--size);
 }
 
 .level {
@@ -50,7 +59,7 @@ body {
 .level:disabled {opacity:.5}
 
 #board {
-  width:min(92vw,560px);
+  width:max(var(--size),240px);
   aspect-ratio:1;
   margin:0 auto;
   display:grid;
@@ -85,7 +94,7 @@ body {
 
 .piece-fallback {
   font-family:"Arial Unicode MS",Arial,sans-serif;
-  font-size:clamp(24px,8vw,49px);
+  font-size:calc(max(var(--size),240px) / 11);
   line-height:1;
   pointer-events:none;
   z-index:2;
@@ -115,7 +124,7 @@ body {
 
 .coord {
   position:absolute;
-  font-size:10px;
+  font-size:clamp(9px,calc(var(--size) / 48),14px);
   font-weight:bold;
   z-index:3;
   pointer-events:none;
@@ -129,7 +138,7 @@ body {
 
 #status {
   margin:17px auto 14px;
-  max-width:560px;
+  max-width:max(var(--size),240px);
   min-height:25px;
   font-size:16px;
   font-weight:bold;
@@ -140,7 +149,8 @@ body {
   display:flex;
   justify-content:center;
   gap:12px;
-  max-width:560px;
+  width:max(var(--size),240px);
+  max-width:max(var(--size),240px);
   margin:0 auto;
 }
 
