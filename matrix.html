@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>MATRIX</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #000;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: #000;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="matrix"></canvas>
+
+    <script>
+        const canvas = document.getElementById('matrix');
+        const ctx = canvas.getContext('2d');
+
+        const FRAME_MS = 60;          // ~16 kép/mp, mint az eredetiben
+        let width, height, dpr;
+        let fontSize, columns, offsetX, drops;
+
+        function setup() {
+            // Max. 2x: éles marad, de nem terheli túl a 4K-s táblagépet / tükrözést
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+
+            // Fizikai pixelek: éles kép Retina / 4K / mobil kijelzőn is
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // A betűméret a kijelző kisebbik oldalához igazodik,
+            // így minden méreten hasonló a sűrűség (14–26 px között)
+            fontSize = Math.max(14, Math.min(26, Math.round(Math.min(width, height) / 48)));
+
+            columns = Math.floor(width / fontSize);
+            // A maradék pixeleket elosztjuk bal és jobb oldalra → szimmetrikus,
+            // tükrözve is ugyanúgy néz ki
+            offsetX = (width - columns * fontSize) / 2;
+
+            // Véletlenszerű kezdőpozíció, hogy ne egyszerre induljon minden oszlop
+            drops = Array.from({ length: columns }, () => -Math.floor(Math.random() * (height / fontSize)));
+
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, width, height);
+            ctx.font = fontSize + 'px monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+        }
+
+        function draw() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
+            ctx.fillRect(0, 0, width, height);
+
+            for (let i = 0; i < drops.length; i++) {
+                if (drops[i] >= 0) {
+                    const text = Math.random() > 0.5 ? '1' : '0';
+                    const x = offsetX + i * fontSize + fontSize / 2;
+                    const y = drops[i] * fontSize;
+
+                    const brightness = Math.random();
+                    if (brightness > 0.95) {
+                        ctx.fillStyle = '#fff';
+                    } else if (brightness > 0.9) {
+                        ctx.fillStyle = '#cfc';
+                    } else {
+                        ctx.fillStyle = '#0f0';
+                    }
+
+                    ctx.fillText(text, x, y);
+                }
+
+                if (drops[i] * fontSize > height && Math.random() > 0.975) {
+                    drops[i] = 0;
+                }
+
+                drops[i]++;
+            }
+        }
+
+        // requestAnimationFrame: a böngésző kijelzőhöz igazítja, rejtett fülön megáll
+        let last = 0;
+        function loop(now) {
+            if (now - last >= FRAME_MS) {
+                last = now;
+                draw();
+            }
+            requestAnimationFrame(loop);
+        }
+
+        // Átméretezés / forgatás: csak ha tényleg változott a méret, és késleltetve
+        let resizeTimer;
+        function onResize() {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                if (window.innerWidth !== width || window.innerHeight !== height ||
+                    Math.min(window.devicePixelRatio || 1, 2) !== dpr) {
+                    setup();
+                }
+            }, 150);
+        }
+
+        window.addEventListener('resize', onResize);
+        window.addEventListener('orientationchange', onResize);
+
+        setup();
+        requestAnimationFrame(loop);
+    </script>
+</body>
+</html>
