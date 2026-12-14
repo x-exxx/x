@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>HUN ASTRONAUT</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: black;
+        }
+        #gameCanvas {
+            display: block;
+            background-color: black;
+            cursor: pointer;
+            image-rendering: pixelated;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const TAU = Math.PI * 2;
+
+        let W = 0, H = 0, DPR = 1;
+        let S = 1; // az űrhajós és a csillagok méretezési szorzója
+
+        // Astronaut: pozíció 0..1 arányban tárolva, így átméretezésnél jó helyen marad
+        const astronaut = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5, rotation: 0, isMoving: false };
+
+        const stars = [];
+
+        function margin() { return 30 * S; }
+
+        function resizeCanvas() {
+            DPR = Math.min(window.devicePixelRatio || 1, 3);
+            W = window.innerWidth;
+            H = window.innerHeight;
+            canvas.width = Math.round(W * DPR);
+            canvas.height = Math.round(H * DPR);
+            canvas.style.width = W + 'px';
+            canvas.style.height = H + 'px';
+            ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+            ctx.imageSmoothingEnabled = false;
+
+            // Telefonon az eredeti méret (1x), nagy képernyőn arányosan nagyobb
+            S = Math.max(1, Math.round(Math.min(W, H) / 800 * 2) / 2);
+
+            // Csillagok száma a felülettel arányos
+            const count = Math.max(40, Math.min(150, Math.round(W * H / 25000)));
+            while (stars.length < count) {
+                stars.push({
+                    x: Math.random(),
+                    y: Math.random(),
+                    size: Math.floor(Math.random() * 5) + 1,
+                    speed: (Math.random() * 0.5 + 0.1) * 36,  // pixel / másodperc, ablakmérettől független
+                    brightness: Math.random() * 0.5 + 0.5
+                });
+            }
+            stars.length = count;
+
+            // Az űrhajós maradjon a képernyőn
+            const mx = margin() / W, my = margin() / H;
+            astronaut.x = Math.min(1 - mx, Math.max(mx, astronaut.x));
+            astronaut.y = Math.min(1 - my, Math.max(my, astronaut.y));
+            astronaut.tx = Math.min(1 - mx, Math.max(mx, astronaut.tx));
+            astronaut.ty = Math.min(1 - my, Math.max(my, astronaut.ty));
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 150));
+
+        // Draw Astronaut (8-bit style) - az eredeti rajz, változatlan arányokkal
+        function drawAstronaut() {
+            ctx.save();
+            ctx.translate(Math.round(astronaut.x * W), Math.round(astronaut.y * H));
+            ctx.scale(S, S);
+            ctx.rotate(astronaut.rotation);
+
+            // Body - Hungarian flag (3 equal stripes)
+            ctx.fillStyle = '#FF0000';
+            ctx.fillRect(-10, -5, 20, 6.5);
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(-10, 1.5, 20, 6.5);
+
+            ctx.fillStyle = '#00FF00';
+            ctx.fillRect(-10, 8, 20, 6.5);
+
+            // Helmet
+            ctx.fillStyle = 'white';
+            ctx.fillRect(-15, -25, 30, 20);
+            ctx.fillStyle = '#808080';
+            ctx.fillRect(-10, -20, 20, 10);
+
+            // Arms
+            ctx.fillStyle = 'white';
+            ctx.fillRect(-25, -10, 10, 10);
+            ctx.fillRect(15, -10, 10, 10);
+
+            // Legs
+            ctx.fillStyle = 'white';
+            ctx.fillRect(-15, 15, 8, 10);
+            ctx.fillRect(7, 15, 8, 10);
+
+            ctx.restore();
+        }
+
+        // Move Astronaut: az eredeti lebegés - a sebesség a céltól való távolsággal arányos,
+        // ezért minden alkalommal más sebességgel és más távolságra lebeg
+        function moveAstronaut() {
+            if (!astronaut.isMoving) {
+                astronaut.isMoving = true;
+                const m = 50 * S;
+                astronaut.tx = (m + Math.random() * Math.max(1, W - 2 * m)) / W;
+                astronaut.ty = (m + Math.random() * Math.max(1, H - 2 * m)) / H;
+            }
+        }
+
+        function updateAstronaut(dt) {
+            if (!astronaut.isMoving) return;
+            // az eredeti: 20 ms-onként 5% a hátralévő távolságból, 0.1 rad forgás
+            const ticks = dt / 0.02;
+            const k = 1 - Math.pow(0.95, ticks);
+            const dx = (astronaut.tx - astronaut.x) * W;
+            const dy = (astronaut.ty - astronaut.y) * H;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+
+            if (distance > 5) {
+                astronaut.x += (astronaut.tx - astronaut.x) * k;
+                astronaut.y += (astronaut.ty - astronaut.y) * k;
+                astronaut.rotation += 0.1 * ticks;
+            } else {
+                astronaut.isMoving = false;
+                astronaut.rotation = 0;
+            }
+        }
+
+        // Update stars
+        function updateStars(dt) {
+            stars.forEach(star => {
+                star.x += star.speed * dt / W;
+                if (star.x > 1) {
+                    star.x = 0;
+                    star.y = Math.random();
+                }
+            });
+        }
+
+        // Draw 8-bit style stars
+        function drawStars() {
+            stars.forEach(star => {
+                ctx.fillStyle = `rgba(255, 255, 255, ${star.brightness})`;
+                const size = Math.max(1, Math.round(star.size * S));
+                ctx.fillRect(Math.floor(star.x * W), Math.floor(star.y * H), size, size);
+            });
+        }
+
+        // Game loop (idő-alapú: minden kijelzőn és tükrözéskor is ugyanolyan gyors)
+        let last = performance.now();
+        function gameLoop(now) {
+            const dt = Math.min((now - last) / 1000, 0.05);
+            last = now;
+
+            ctx.clearRect(0, 0, W, H);
+            updateStars(dt);
+            updateAstronaut(dt);
+            drawStars();
+            drawAstronaut();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Start game
+        requestAnimationFrame(gameLoop);
+
+        // Click / touch
+        canvas.addEventListener('pointerdown', moveAstronaut);
+    </script>
+</body>
+</html>
