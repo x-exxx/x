@@ -51,6 +51,12 @@
   ></script>
 
   <script>
+    // A teljes világ határai (Web Mercator vetület).
+    const worldBounds = L.latLngBounds(
+      L.latLng(-85.05112878, -180),
+      L.latLng(85.05112878, 180)
+    );
+
     // Letisztult térkép kezelőgombok és egyéb felületi elemek nélkül.
     const map = L.map('map', {
       zoomControl: false,
@@ -61,29 +67,33 @@
       dragging: true,
       boxZoom: false,
       keyboard: false,
-      tap: true,
-      worldCopyJump: true,
-      minZoom: 2,
+      maxBounds: worldBounds,       // a térkép nem húzható ki a világból
+      maxBoundsViscosity: 1.0,      // a széleken "kemény" határ van
       maxZoom: 19
     });
 
-    // A teljes világ jelenjen meg induláskor, a képernyő arányához igazítva.
-    const worldBounds = L.latLngBounds(
-      L.latLng(-85.05112878, -180),
-      L.latLng(85.05112878, 180)
-    );
-    map.fitBounds(worldBounds, { padding: [0, 0] });
-
     // Az OpenStreetMap Standard térképcsempéi.
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      subdomains: 'abc',
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> közreműködők',
       noWrap: true
     }).addTo(map);
 
-    // Képernyőméret-változáskor a térkép mérete frissüljön.
-    window.addEventListener('resize', () => map.invalidateSize());
+    // A legkisebb zoom a képernyő méretéhez igazodik, így a teljes világ mindig elfér.
+    function fitWorld() {
+      map.invalidateSize();
+      map.setMinZoom(map.getBoundsZoom(worldBounds));
+    }
+
+    // Induláskor a teljes világ jelenjen meg.
+    map.fitBounds(worldBounds, { padding: [0, 0] });
+    fitWorld();
+
+    // Képernyőméret-változáskor (pl. telefon forgatása) a térkép frissül.
+    window.addEventListener('resize', fitWorld);
+
+    // A Leaflet-előtag (zászló + név) eltávolítása; az OpenStreetMap-jelölés megmarad.
+    map.attributionControl.setPrefix(false);
   </script>
 </body>
 </html>
