@@ -51,14 +51,21 @@ document.getElementById("btn").onclick = async () => {
   msg.textContent = "Betöltés…";
   try {
     const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-    landmarker = await FaceLandmarker.createFromOptions(fileset, {
+    const make = (delegate) => FaceLandmarker.createFromOptions(fileset, {
       baseOptions: {
         modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-        delegate: "GPU"
+        delegate
       },
       runningMode: "VIDEO",
       numFaces: 1
     });
+    try {
+      landmarker = await make("GPU");
+    } catch (gpuErr) {
+      // Safari és egyes eszközök nem adnak WebGL-környezetet: CPU módra váltunk
+      msg.textContent = "CPU módra váltok…";
+      landmarker = await make("CPU");
+    }
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
     });
