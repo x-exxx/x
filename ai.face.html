@@ -23,6 +23,7 @@
 <body>
 <video id="video" playsinline muted></video>
 <canvas id="canvas"></canvas>
+<div id="status" style="position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));text-align:center;color:#888;font:14px system-ui,sans-serif;padding:0 16px;z-index:1"></div>
 <div id="start">
   <div>Az előlapi kamerát használja, a kép nem kerül sehová.</div>
   <button id="btn">Indítás</button>
@@ -37,6 +38,7 @@ const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 const msg = document.getElementById("msg");
 const startEl = document.getElementById("start");
+const status = document.getElementById("status");
 let landmarker, lastTime = -1;
 
 function resize() {
@@ -52,6 +54,7 @@ document.getElementById("btn").onclick = async () => {
   try {
     const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
     const make = (delegate) => FaceLandmarker.createFromOptions(fileset, {
+      canvas: document.createElement("canvas"),
       baseOptions: {
         modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
         delegate
@@ -89,8 +92,15 @@ function loop() {
   if (video.currentTime === lastTime) return;
   lastTime = video.currentTime;
 
-  const res = landmarker.detectForVideo(video, performance.now());
+  let res;
+  try {
+    res = landmarker.detectForVideo(video, performance.now());
+  } catch (e) {
+    status.textContent = "Felismerési hiba: " + (e.message || e);
+    return;
+  }
   const lm = res.faceLandmarks && res.faceLandmarks[0];
+  status.textContent = lm ? "" : "Nem látok arcot – nézz a kamerába";
   if (!lm) return;
 
   // Pontosan úgy illeszkedik, mint a kamerakép (cover), a tükrözést a CSS végzi
