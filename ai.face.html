@@ -39,7 +39,7 @@ const ctx = canvas.getContext("2d");
 const msg = document.getElementById("msg");
 const startEl = document.getElementById("start");
 const status = document.getElementById("status");
-let landmarker, lastTime = -1;
+let landmarker, lastTime = -1, lastLm = null;
 
 function resize() {
   const d = window.devicePixelRatio || 1;
@@ -87,20 +87,19 @@ function loop() {
   requestAnimationFrame(loop);
   if (video.readyState < 2) return;
   const cw = canvas.width, ch = canvas.height;
+  if (video.currentTime !== lastTime) {
+    lastTime = video.currentTime;
+    try {
+      const res = landmarker.detectForVideo(video, performance.now());
+      lastLm = (res.faceLandmarks && res.faceLandmarks[0]) || null;
+      status.textContent = lastLm ? "" : "Nem látok arcot – nézz a kamerába";
+    } catch (e) {
+      status.textContent = "Felismerési hiba: " + (e.message || e);
+    }
+  }
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, cw, ch);
-  if (video.currentTime === lastTime) return;
-  lastTime = video.currentTime;
-
-  let res;
-  try {
-    res = landmarker.detectForVideo(video, performance.now());
-  } catch (e) {
-    status.textContent = "Felismerési hiba: " + (e.message || e);
-    return;
-  }
-  const lm = res.faceLandmarks && res.faceLandmarks[0];
-  status.textContent = lm ? "" : "Nem látok arcot – nézz a kamerába";
+  const lm = lastLm;
   if (!lm) return;
 
   // Pontosan úgy illeszkedik, mint a kamerakép (cover), a tükrözést a CSS végzi
