@@ -200,20 +200,38 @@ function loop() {
       e.lid.forEach((idx, n) => n ? ctx.lineTo(P[idx].x, P[idx].y) : ctx.moveTo(P[idx].x, P[idx].y));
       ctx.closePath();
       ctx.clip();
-      ctx.fillStyle = "#fff";
       const dr = Math.max(0.8, cw / 1300);          // kis pontok
-      for (const [f, n] of [[1, 22], [0.66, 14], [0.34, 8]]) {
+      const rings = [[1, 22], [0.66, 14], [0.34, 8]].map(([f, n]) => {
+        const pts = [];
         for (let k = 0; k < n; k++) {
-          const a = (k / n) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.arc(c.x + Math.cos(a) * r * f, c.y + Math.sin(a) * r * f, dr, 0, Math.PI * 2);
-          ctx.fill();
+          const ang = (k / n) * Math.PI * 2;
+          pts.push({ x: c.x + Math.cos(ang) * r * f, y: c.y + Math.sin(ang) * r * f });
         }
-      }
-      ctx.fillStyle = "#fff";
+        return pts;
+      });
+      // Vékony vonalak: gyűrűk + gyűrűk közti átlós kapcsolatok (mint az archáló)
+      ctx.strokeStyle = "rgba(255,255,255,0.55)";
+      ctx.lineWidth = Math.max(0.5, cw / 2400);
       ctx.beginPath();
-      ctx.arc(c.x, c.y, dr * 1.0, 0, Math.PI * 2);
-      ctx.fill();
+      rings.forEach((pts, ri) => {
+        pts.forEach((p, k) => {
+          const q = pts[(k + 1) % pts.length];
+          ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+          const inner = rings[ri + 1];
+          if (inner) {
+            const j = Math.round((k / pts.length) * inner.length);
+            ctx.moveTo(p.x, p.y); ctx.lineTo(inner[j % inner.length].x, inner[j % inner.length].y);
+            ctx.moveTo(p.x, p.y); ctx.lineTo(inner[(j + 1) % inner.length].x, inner[(j + 1) % inner.length].y);
+          }
+        });
+      });
+      ctx.stroke();
+      ctx.fillStyle = "#fff";
+      for (const pts of rings) for (const p of pts) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, dr, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
