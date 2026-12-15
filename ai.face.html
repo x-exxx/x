@@ -178,8 +178,43 @@ function loop() {
       }
       ctx.fillStyle = "#fff";
       ctx.beginPath();
-      ctx.arc(c.x, c.y, dr * 1.0, 0, Math.PI * 2);
+      ctx.arc(c.x, c.y, dr * 1.3, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Száj: hangszínkép-oszlopok a belső ajakvonalon belülre vágva
+  {
+    const lip = [78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95];
+    const open = Math.hypot(P[14].x - P[13].x, P[14].y - P[13].y);
+    if (open > cw / 400) {
+      const L = P[78], R = P[308];
+      const w = Math.hypot(R.x - L.x, R.y - L.y) || 1;
+      const ux = (R.x - L.x) / w, uy = (R.y - L.y) / w;
+      const vx = -uy, vy = ux;
+      const mx = (P[13].x + P[14].x) / 2, my = (P[13].y + P[14].y) / 2;
+      const dx = mx - (L.x + R.x) / 2, dy = my - (L.y + R.y) / 2;
+      const now = performance.now();
+      ctx.save();
+      ctx.beginPath();
+      lip.forEach((idx, n) => n ? ctx.lineTo(P[idx].x, P[idx].y) : ctx.moveTo(P[idx].x, P[idx].y));
+      ctx.closePath();
+      ctx.clip();
+      ctx.strokeStyle = "#fff";
+      ctx.lineCap = "round";
+      ctx.lineWidth = Math.max(1.5, cw / 520);
+      const N = 15;
+      for (let k = 0; k < N; k++) {
+        const t = (k + 0.5) / N;
+        const bx = L.x + (R.x - L.x) * t + dx, by = L.y + (R.y - L.y) * t + dy;
+        const wave = 0.5 + 0.5 * Math.sin(now * 0.011 + k * 1.3) * Math.cos(now * 0.0063 + k * 0.7);
+        const h = open * 0.5 * (0.3 + 0.7 * wave);
+        ctx.beginPath();
+        ctx.moveTo(bx - vx * h, by - vy * h);
+        ctx.lineTo(bx + vx * h, by + vy * h);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
