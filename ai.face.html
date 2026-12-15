@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>AI FACE</title>
+<meta http-equiv="Cache-Control" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
@@ -81,7 +82,7 @@ document.getElementById("btn").onclick = async () => {
   }
 };
 
-const conns = FaceLandmarker.FACE_LANDMARKS_TESSELLATION;
+const conns = FaceLandmarker.FACE_LANDMARKS_TESSELATION || FaceLandmarker.FACE_LANDMARKS_TESSELLATION;
 
 function loop() {
   requestAnimationFrame(loop);
