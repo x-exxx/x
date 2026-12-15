@@ -112,6 +112,17 @@ function loop() {
   for (const p of P) { if (p.z < zmin) zmin = p.z; if (p.z > zmax) zmax = p.z; }
   const zr = (zmax - zmin) || 1;
 
+  // Pontok (mindig látszanak)
+  for (let i = 0; i < P.length; i++) {
+    const p = P[i];
+    const d = 1 - (p.z - zmin) / zr;
+    ctx.fillStyle = `rgba(255,255,255,${(0.35 + 0.65 * d).toFixed(3)})`;
+    const r = Math.max(1.2, cw / 700);
+    ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+  }
+  // Háló
+  try {
+    if (!conns) throw new Error("nincs hálóadat");
   ctx.lineJoin = "round";
   ctx.lineWidth = Math.max(0.6, cw / 1400);
   for (let i = 0; i + 1 < conns.length; i += 3) {
@@ -130,13 +141,7 @@ function loop() {
     ctx.strokeStyle = `rgba(255,255,255,${(0.15 + 0.6 * depth).toFixed(3)})`;
     ctx.stroke();
   }
-  // Pontok a 3D hatásért
-  for (let i = 0; i < P.length; i++) {
-    const p = P[i];
-    const d = 1 - (p.z - zmin) / zr;
-    ctx.fillStyle = `rgba(255,255,255,${(0.3 + 0.7 * d).toFixed(3)})`;
-    ctx.fillRect(p.x - 0.8, p.y - 0.8, 1.6, 1.6);
-  }
+  } catch (e) { status.textContent = "Rajzolási hiba: " + (e.message || e); }
 }
 </script>
 </body>
