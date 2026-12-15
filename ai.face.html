@@ -41,6 +41,39 @@ const msg = document.getElementById("msg");
 const startEl = document.getElementById("start");
 const status = document.getElementById("status");
 let landmarker, lastTime = -1, lastLm = null;
+let audioCtx = null, analyser = null, freq = null;
+
+// Csak akkor kapcsol be, ha az engedély már meg van adva (nem kérdez rá)
+async function micIfAllowed() {
+  if (/[?&#]mic/.test(location.href)) return startMic();   // kényszerített mód: oldalcím?mic
+  try {
+    const p = await navigator.permissions.query({ name: "microphone" });
+    if (p.state === "granted") startMic();
+    p.onchange = () => { if (p.state === "granted" && !analyser) startMic(); };
+  } catch (e) { /* a böngésző nem tudja lekérdezni: nem kérdezünk rá */ }
+}
+
+// Mikrofon: ha nincs engedély, minden marad a régi animációval
+async function startMic() {
+  try {
+    const ms = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true }, video: false
+    });
+    const AC = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AC();
+    try { await audioCtx.resume(); } catch (e) {}
+    const an = audioCtx.createAnalyser();
+    an.fftSize = 256;
+    an.smoothingTimeConstant = 0.55;
+    audioCtx.createMediaStreamSource(ms).connect(an);
+    freq = new Uint8Array(an.frequencyBinCount);
+    analyser = an;
+    // iPhone-on előfordulhat, hogy az első érintésig szünetel az audio
+    addEventListener("pointerdown", () => { if (audioCtx && audioCtx.state !== "running") audioCtx.resume(); });
+  } catch (e) {
+    analyser = null;
+  }
+}
 
 function resize() {
   const d = window.devicePixelRatio || 1;
@@ -79,6 +112,7 @@ const start = async () => {
     await video.play();
     startEl.style.display = "none";
     requestAnimationFrame(loop);
+    micIfAllowed();
   } catch (e) {
     msg.textContent = "Hiba: " + (e.message || e) + " (HTTPS és kamera-engedély kell.)";
     btn.textContent = "Újra";
@@ -178,7 +212,7 @@ function loop() {
       }
       ctx.fillStyle = "#fff";
       ctx.beginPath();
-      ctx.arc(c.x, c.y, dr * 1.3, 0, Math.PI * 2);
+      ctx.arc(c.x, c.y, dr * 1.0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -205,11 +239,21 @@ function loop() {
       ctx.lineCap = "round";
       ctx.lineWidth = Math.max(1.5, cw / 520);
       const N = 15;
+      const useMic = !!(analyser && audioCtx && audioCtx.state === "running");
+      if (useMic) analyser.getByteFrequencyData(freq);
       for (let k = 0; k < N; k++) {
         const t = (k + 0.5) / N;
         const bx = L.x + (R.x - L.x) * t + dx, by = L.y + (R.y - L.y) * t + dy;
-        const wave = 0.5 + 0.5 * Math.sin(now * 0.011 + k * 1.3) * Math.cos(now * 0.0063 + k * 0.7);
-        const h = open * 0.5 * (0.3 + 0.7 * wave);
+        let h;
+        if (useMic) {
+          // közép = mély hangok, kifelé egyre magasabbak
+          const bin = 1 + Math.abs(k - (N - 1) / 2) * 3;
+          const lvl = Math.min(1, (freq[Math.round(bin)] / 255) * 1.5);
+          h = open * 0.5 * (0.1 + 0.9 * lvl);
+        } else {
+          const wave = 0.5 + 0.5 * Math.sin(now * 0.011 + k * 1.3) * Math.cos(now * 0.0063 + k * 0.7);
+          h = open * 0.5 * (0.3 + 0.7 * wave);
+        }
         ctx.beginPath();
         ctx.moveTo(bx - vx * h, by - vy * h);
         ctx.lineTo(bx + vx * h, by + vy * h);
