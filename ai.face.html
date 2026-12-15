@@ -122,6 +122,10 @@ const start = async () => {
 btn.onclick = start;
 start();
 
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && video.srcObject && video.paused) video.play().catch(() => {});
+});
+
 const conns = FaceLandmarker.FACE_LANDMARKS_TESSELATION || FaceLandmarker.FACE_LANDMARKS_TESSELLATION;
 
 function loop() {
@@ -153,7 +157,7 @@ function loop() {
   for (const p of P.slice(0, 468)) { if (p.z < zmin) zmin = p.z; if (p.z > zmax) zmax = p.z; }
   const zr = (zmax - zmin) || 1;
 
-  // Pontok (mindig látszanak)
+  // Arc: pontok
   for (let i = 0; i < 468; i++) {
     const p = P[i];
     const d = 1 - (p.z - zmin) / zr;
@@ -164,27 +168,27 @@ function loop() {
   // Háló
   try {
     if (!conns) throw new Error("nincs hálóadat");
-  ctx.lineJoin = "round";
-  ctx.lineWidth = Math.max(0.6, cw / 1400);
-  for (let i = 0; i + 1 < conns.length; i += 3) {
-    const a = P[conns[i].start], b = P[conns[i].end], c = P[conns[i + 1].end];
-    const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
-    const vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const len = Math.hypot(nx, ny, nz) || 1;
-    const facing = Math.abs(nz) / len;                       // 1 = szemből
-    const depth = 1 - ((a.z + b.z + c.z) / 3 - zmin) / zr;   // 1 = közelebb
-    const light = 0.15 + 0.85 * facing * facing;
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.closePath();
-    ctx.fillStyle = `rgba(255,255,255,${(light * 0.45).toFixed(3)})`;
-    ctx.fill();
-    ctx.strokeStyle = `rgba(255,255,255,${(0.15 + 0.6 * depth).toFixed(3)})`;
-    ctx.stroke();
-  }
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(0.6, cw / 1400);
+    for (let i = 0; i + 1 < conns.length; i += 3) {
+      const a = P[conns[i].start], b = P[conns[i].end], c = P[conns[i + 1].end];
+      const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+      const vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      const facing = Math.abs(nz) / len;                       // 1 = szemből
+      const depth = 1 - ((a.z + b.z + c.z) / 3 - zmin) / zr;   // 1 = közelebb
+      const light = 0.15 + 0.85 * facing * facing;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.closePath();
+      ctx.fillStyle = `rgba(255,255,255,${(light * 0.45).toFixed(3)})`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,255,255,${(0.15 + 0.6 * depth).toFixed(3)})`;
+      ctx.stroke();
+    }
   } catch (e) { status.textContent = "Rajzolási hiba: " + (e.message || e); }
 
-  // Szemek: koncentrikus körök, a szemhéj vonalán belülre vágva
+  // Szemek: pontokból és vonalakból álló gyűrűk, a szemhéj vonalán belülre vágva
   if (P.length >= 478) {
     const eyes = [
       { lid: [33,246,161,160,159,158,157,173,133,155,154,153,145,144,163,7], iris: 468 },
@@ -209,9 +213,9 @@ function loop() {
         }
         return pts;
       });
-      // Vékony vonalak: gyűrűk + gyűrűk közti átlós kapcsolatok (mint az archáló)
+      // Vonalak: gyűrűk + gyűrűk közti átlós kapcsolatok (mint az archáló)
       ctx.strokeStyle = "rgba(255,255,255,0.75)";
-      ctx.lineWidth = dr * 1.1;   // a pontok méretéhez igazítva
+      ctx.lineWidth = dr * 1.3;   // a pontok méretéhez igazítva
       ctx.beginPath();
       rings.forEach((pts, ri) => {
         pts.forEach((p, k) => {
