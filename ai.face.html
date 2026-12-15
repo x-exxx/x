@@ -149,6 +149,37 @@ function loop() {
     ctx.stroke();
   }
   } catch (e) { status.textContent = "Rajzolási hiba: " + (e.message || e); }
+
+  // Szemek: koncentrikus körök, a szemhéj vonalán belülre vágva
+  if (P.length >= 478) {
+    const eyes = [
+      { lid: [33,246,161,160,159,158,157,173,133,155,154,153,145,144,163,7], iris: 468 },
+      { lid: [263,466,388,387,386,385,384,398,362,382,381,380,374,373,390,249], iris: 473 }
+    ];
+    for (const e of eyes) {
+      const c = P[e.iris];
+      let r = 0;
+      for (let k = 1; k <= 4; k++) r += Math.hypot(P[e.iris + k].x - c.x, P[e.iris + k].y - c.y);
+      r /= 4;
+      ctx.save();
+      ctx.beginPath();
+      e.lid.forEach((idx, n) => n ? ctx.lineTo(P[idx].x, P[idx].y) : ctx.moveTo(P[idx].x, P[idx].y));
+      ctx.closePath();
+      ctx.clip();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = Math.max(1, cw / 900);
+      for (const f of [1, 0.66, 0.34]) {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r * f, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, Math.max(1.5, r * 0.12), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
 }
 </script>
 </body>
