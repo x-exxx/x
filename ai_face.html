@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<title>AI FACE</title>
+<meta http-equiv="Cache-Control" content="no-cache">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; background: #000; transform: scaleX(-1); }
+  video { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  #start {
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; background: #000; color: #fff; font: 16px/1.4 system-ui, sans-serif; z-index: 2; text-align: center; padding: 24px;
+  }
+  #start button {
+    background: #fff; color: #000; border: 0; border-radius: 999px; padding: 14px 32px;
+    font: 600 16px system-ui, sans-serif; cursor: pointer;
+  }
+  #start button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+  #msg { color: #aaa; font-size: 14px; max-width: 320px; min-height: 20px; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="canvas"></canvas>
+<div id="status" style="position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));text-align:center;color:#888;font:14px system-ui,sans-serif;padding:0 16px;z-index:1"></div>
+<div id="start">
+  <div>Kamera indítása…</div>
+  <button id="btn" style="display:none">Indítás</button>
+  <div id="msg"></div>
+</div>
+
+<script type="module">
+import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const msg = document.getElementById("msg");
+const startEl = document.getElementById("start");
+const status = document.getElementById("status");
+let landmarker, lastTime = -1, lastLm = null;
+let audioCtx = null, analyser = null, freq = null;
+
+// Csak akkor kapcsol be, ha az engedély már meg van adva (nem kérdez rá)
+async function micIfAllowed() {
+  if (/[?&#]mic/.test(location.href)) return startMic();   // kényszerített mód: oldalcím?mic
+  try {
+    const p = await navigator.permissions.query({ name: "microphone" });
+    if (p.state === "granted") startMic();
+    p.onchange = () => { if (p.state === "granted" && !analyser) startMic(); };
+  } catch (e) { /* a böngésző nem tudja lekérdezni: nem kérdezünk rá */ }
+}
+
+// Mikrofon: ha nincs engedély, minden marad a régi animációval
+async function startMic() {
+  try {
+    const ms = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true }, video: false
+    });
+    const AC = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AC();
+    try { await audioCtx.resume(); } catch (e) {}
+    const an = audioCtx.createAnalyser();
+    an.fftSize = 256;
+    an.smoothingTimeConstant = 0.55;
+    audioCtx.createMediaStreamSource(ms).connect(an);
+    freq = new Uint8Array(an.frequencyBinCount);
+    analyser = an;
+    // iPhone-on előfordulhat, hogy az első érintésig szünetel az audio
+    addEventListener("pointerdown", () => { if (audioCtx && audioCtx.state !== "running") audioCtx.resume(); });
+  } catch (e) {
+    analyser = null;
+  }
+}
+
+function resize() {
+  const d = window.devicePixelRatio || 1;
+  canvas.width = innerWidth * d;
+  canvas.height = innerHeight * d;
+}
+addEventListener("resize", resize);
+resize();
+
+const btn = document.getElementById("btn");
+const start = async () => {
+  btn.style.display = "none";
+  msg.textContent = "Betöltés…";
+  try {
+    const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    const make = (delegate) => FaceLandmarker.createFromOptions(fileset, {
+      canvas: document.createElement("canvas"),
+      baseOptions: {
+        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+        delegate
+      },
+      runningMode: "VIDEO",
+      numFaces: 1
+    });
+    try {
+      landmarker = await make("GPU");
+    } catch (gpuErr) {
+      // Safari és egyes eszközök nem adnak WebGL-környezetet: CPU módra váltunk
+      msg.textContent = "CPU módra váltok…";
+      landmarker = await make("CPU");
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+    startEl.style.display = "none";
+    requestAnimationFrame(loop);
+    micIfAllowed();
+  } catch (e) {
+    msg.textContent = "Hiba: " + (e.message || e) + " (HTTPS és kamera-engedély kell.)";
+    btn.textContent = "Újra";
+    btn.style.display = "";
+  }
+};
+btn.onclick = start;
+start();
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && video.srcObject && video.paused) video.play().catch(() => {});
+});
+
+const conns = FaceLandmarker.FACE_LANDMARKS_TESSELATION || FaceLandmarker.FACE_LANDMARKS_TESSELLATION;
+
+function loop() {
+  requestAnimationFrame(loop);
+  if (video.readyState < 2) return;
+  const cw = canvas.width, ch = canvas.height;
+  if (video.currentTime !== lastTime) {
+    lastTime = video.currentTime;
+    try {
+      const res = landmarker.detectForVideo(video, performance.now());
+      lastLm = (res.faceLandmarks && res.faceLandmarks[0]) || null;
+      status.textContent = lastLm ? "" : "Nem látok arcot – nézz a kamerába";
+    } catch (e) {
+      status.textContent = "Felismerési hiba: " + (e.message || e);
+    }
+  }
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, cw, ch);
+  const lm = lastLm;
+  if (!lm) return;
+
+  // Pontosan úgy illeszkedik, mint a kamerakép (cover), a tükrözést a CSS végzi
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const s = Math.max(cw / vw, ch / vh);
+  const ox = (cw - vw * s) / 2, oy = (ch - vh * s) / 2;
+  const P = lm.map(p => ({ x: p.x * vw * s + ox, y: p.y * vh * s + oy, z: p.z * vw * s }));
+
+  let zmin = Infinity, zmax = -Infinity;
+  for (const p of P.slice(0, 468)) { if (p.z < zmin) zmin = p.z; if (p.z > zmax) zmax = p.z; }
+  const zr = (zmax - zmin) || 1;
+
+  // Arc: pontok
+  for (let i = 0; i < 468; i++) {
+    const p = P[i];
+    const d = 1 - (p.z - zmin) / zr;
+    ctx.fillStyle = `rgba(255,255,255,${(0.35 + 0.65 * d).toFixed(3)})`;
+    const r = Math.max(1.2, cw / 700);
+    ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+  }
+  // Háló
+  try {
+    if (!conns) throw new Error("nincs hálóadat");
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(0.6, cw / 1400);
+    for (let i = 0; i + 1 < conns.length; i += 3) {
+      const a = P[conns[i].start], b = P[conns[i].end], c = P[conns[i + 1].end];
+      const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+      const vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      const facing = Math.abs(nz) / len;                       // 1 = szemből
+      const depth = 1 - ((a.z + b.z + c.z) / 3 - zmin) / zr;   // 1 = közelebb
+      const light = 0.15 + 0.85 * facing * facing;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.closePath();
+      ctx.fillStyle = `rgba(255,255,255,${(light * 0.45).toFixed(3)})`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,255,255,${(0.15 + 0.6 * depth).toFixed(3)})`;
+      ctx.stroke();
+    }
+  } catch (e) { status.textContent = "Rajzolási hiba: " + (e.message || e); }
+
+  // Szemek: pontokból és vonalakból álló gyűrűk, a szemhéj vonalán belülre vágva
+  if (P.length >= 478) {
+    const eyes = [
+      { lid: [33,246,161,160,159,158,157,173,133,155,154,153,145,144,163,7], iris: 468 },
+      { lid: [263,466,388,387,386,385,384,398,362,382,381,380,374,373,390,249], iris: 473 }
+    ];
+    for (const e of eyes) {
+      const c = P[e.iris];
+      let r = 0;
+      for (let k = 1; k <= 4; k++) r += Math.hypot(P[e.iris + k].x - c.x, P[e.iris + k].y - c.y);
+      r /= 4;
+      ctx.save();
+      ctx.beginPath();
+      e.lid.forEach((idx, n) => n ? ctx.lineTo(P[idx].x, P[idx].y) : ctx.moveTo(P[idx].x, P[idx].y));
+      ctx.closePath();
+      ctx.clip();
+      const dr = Math.max(0.7, cw / 1500);          // kis pontok
+      const rings = [[1, 22], [0.66, 14], [0.34, 8]].map(([f, n]) => {
+        const pts = [];
+        for (let k = 0; k < n; k++) {
+          const ang = (k / n) * Math.PI * 2;
+          pts.push({ x: c.x + Math.cos(ang) * r * f, y: c.y + Math.sin(ang) * r * f });
+        }
+        return pts;
+      });
+      // Vonalak: gyűrűk + gyűrűk közti átlós kapcsolatok (mint az archáló)
+      ctx.strokeStyle = "rgba(255,255,255,0.75)";
+      ctx.lineWidth = dr * 1.3;   // a pontok méretéhez igazítva
+      ctx.beginPath();
+      rings.forEach((pts, ri) => {
+        pts.forEach((p, k) => {
+          const q = pts[(k + 1) % pts.length];
+          ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+          const inner = rings[ri + 1];
+          if (inner) {
+            const j = Math.round((k / pts.length) * inner.length);
+            ctx.moveTo(p.x, p.y); ctx.lineTo(inner[j % inner.length].x, inner[j % inner.length].y);
+            ctx.moveTo(p.x, p.y); ctx.lineTo(inner[(j + 1) % inner.length].x, inner[(j + 1) % inner.length].y);
+          }
+        });
+      });
+      ctx.stroke();
+      ctx.fillStyle = "#fff";
+      for (const pts of rings) for (const p of pts) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, dr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // Száj: hangszínkép-oszlopok a belső ajakvonalon belülre vágva
+  {
+    const lip = [78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95];
+    const open = Math.hypot(P[14].x - P[13].x, P[14].y - P[13].y);
+    if (open > cw / 400) {
+      const L = P[78], R = P[308];
+      const w = Math.hypot(R.x - L.x, R.y - L.y) || 1;
+      const ux = (R.x - L.x) / w, uy = (R.y - L.y) / w;
+      const vx = -uy, vy = ux;
+      const mx = (P[13].x + P[14].x) / 2, my = (P[13].y + P[14].y) / 2;
+      const dx = mx - (L.x + R.x) / 2, dy = my - (L.y + R.y) / 2;
+      const now = performance.now();
+      ctx.save();
+      ctx.beginPath();
+      lip.forEach((idx, n) => n ? ctx.lineTo(P[idx].x, P[idx].y) : ctx.moveTo(P[idx].x, P[idx].y));
+      ctx.closePath();
+      ctx.clip();
+      ctx.strokeStyle = "#fff";
+      ctx.lineCap = "round";
+      ctx.lineWidth = Math.max(1.5, cw / 520);
+      const N = 15;
+      const useMic = !!(analyser && audioCtx && audioCtx.state === "running");
+      if (useMic) analyser.getByteFrequencyData(freq);
+      for (let k = 0; k < N; k++) {
+        const t = (k + 0.5) / N;
+        const bx = L.x + (R.x - L.x) * t + dx, by = L.y + (R.y - L.y) * t + dy;
+        let h;
+        if (useMic) {
+          // közép = mély hangok, kifelé egyre magasabbak
+          const bin = 1 + Math.abs(k - (N - 1) / 2) * 3;
+          const lvl = Math.min(1, (freq[Math.round(bin)] / 255) * 1.5);
+          h = open * 0.5 * (0.1 + 0.9 * lvl);
+        } else {
+          const wave = 0.5 + 0.5 * Math.sin(now * 0.011 + k * 1.3) * Math.cos(now * 0.0063 + k * 0.7);
+          h = open * 0.5 * (0.3 + 0.7 * wave);
+        }
+        ctx.beginPath();
+        ctx.moveTo(bx - vx * h, by - vy * h);
+        ctx.lineTo(bx + vx * h, by + vy * h);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+}
+</script>
+</body>
+</html>
