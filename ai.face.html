@@ -166,12 +166,15 @@ function loop() {
       e.lid.forEach((idx, n) => n ? ctx.lineTo(P[idx].x, P[idx].y) : ctx.moveTo(P[idx].x, P[idx].y));
       ctx.closePath();
       ctx.clip();
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = Math.max(1, cw / 900);
-      for (const f of [1, 0.66, 0.34]) {
-        ctx.beginPath();
-        ctx.arc(c.x, c.y, r * f, 0, Math.PI * 2);
-        ctx.stroke();
+      ctx.fillStyle = "#fff";
+      const dr = Math.max(0.8, cw / 1300);          // kis pontok
+      for (const [f, n] of [[1, 22], [0.66, 14], [0.34, 8]]) {
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(c.x + Math.cos(a) * r * f, c.y + Math.sin(a) * r * f, dr, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.fillStyle = "#fff";
       ctx.beginPath();
