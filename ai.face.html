@@ -200,7 +200,7 @@ function loop() {
       e.lid.forEach((idx, n) => n ? ctx.lineTo(P[idx].x, P[idx].y) : ctx.moveTo(P[idx].x, P[idx].y));
       ctx.closePath();
       ctx.clip();
-      const dr = Math.max(0.8, cw / 1300);          // kis pontok
+      const dr = Math.max(0.7, cw / 1500);          // kis pontok
       const rings = [[1, 22], [0.66, 14], [0.34, 8]].map(([f, n]) => {
         const pts = [];
         for (let k = 0; k < n; k++) {
@@ -210,8 +210,8 @@ function loop() {
         return pts;
       });
       // Vékony vonalak: gyűrűk + gyűrűk közti átlós kapcsolatok (mint az archáló)
-      ctx.strokeStyle = "rgba(255,255,255,0.55)";
-      ctx.lineWidth = Math.max(0.5, cw / 2400);
+      ctx.strokeStyle = "rgba(255,255,255,0.75)";
+      ctx.lineWidth = dr * 1.1;   // a pontok méretéhez igazítva
       ctx.beginPath();
       rings.forEach((pts, ri) => {
         pts.forEach((p, k) => {
