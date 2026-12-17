@@ -195,14 +195,16 @@ function spCell(big,gx,gz){const k=(big?'b':'c')+gx+','+gz;let a=spCache.get(k);
  const S=big?30:48,R=n=>hash(gx,gz,(big?700:800)+n);
  if(R(0)>=(big?.55:.35))return a;
  const x=gx*S+(big?6:12)+Math.floor(R(1)*(big?11:24)),z=gz*S+(big?6:12)+Math.floor(R(2)*(big?11:24));
- if(!big){if(landOK(x,z))a.push({x,z,kind:5+Math.min(2,Math.floor(R(3)*3))});return a}
+ if(!big){ // színes fa mindig párban: kettő egymás mellett
+  const kind=5+Math.min(2,Math.floor(R(3)*3)),ax=R(4)<.5,d=kind===7?7:8,x2=x+(ax?d:0),z2=z+(ax?0:d);
+  if(landOK(x,z)&&landOK(x2,z2))a.push({x,z,kind,ax},{x:x2,z:z2,kind,ax});return a}
  const kind=R(3)<.5?3:4,ax=R(5)<.5,pts=[[x,z]];if(R(4)<.3)pts.push([x+(ax?6:0),z+(ax?0:6)]);   // legfeljebb kettő egymás mellett
- for(const [tx,tz] of pts)if(landOK(tx,tz)&&landOK(tx+1,tz)&&landOK(tx,tz+1)&&landOK(tx+1,tz+1)&&!spNear(false,tx,tz).some(c=>cheb(c,tx,tz)<13))a.push({x:tx,z:tz,kind});
+ for(const [tx,tz] of pts)if(landOK(tx,tz)&&landOK(tx+1,tz)&&landOK(tx,tz+1)&&landOK(tx+1,tz+1)&&!spNear(false,tx,tz).some(c=>cheb(c,tx,tz)<16))a.push({x:tx,z:tz,kind});
  return a}
 function spNear(big,x,z){const S=big?30:48,gx=Math.floor(x/S),gz=Math.floor(z/S),out=[];
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)out.push(...spCell(big,gx+i,gz+j));return out}
 // a színes lombok körül üres sáv marad, hogy ne mosódjanak össze a zöldekkel
-function nearSpecial(x,z){return spNear(false,x,z).some(t=>cheb(t,x,z)<=(t.kind===6?8:6))||spNear(true,x,z).some(t=>x-t.x>=-4&&x-t.x<=5&&z-t.z>=-4&&z-t.z<=5)}
+function nearSpecial(x,z){return spNear(false,x,z).some(t=>cheb(t,x,z)<=(t.kind===6?11:t.kind===5?9:8))||spNear(true,x,z).some(t=>x-t.x>=-4&&x-t.x<=5&&z-t.z>=-4&&z-t.z<=5)}
 function isTrunk(x,z){return isTreeCell(x,z)||spNear(true,x,z).some(t=>(x===t.x||x===t.x+1)&&(z===t.z||z===t.z+1))||spNear(false,x,z).some(t=>t.x===x&&t.z===z)}
 function treeKind(x,z){const tn=vnoise(x/110,z/110,310),r=hash(x,z,311);if(tn<.40)return r<.9?0:1;if(tn<.62)return r<.78?1:0;return r<.86?2:0}
 
@@ -258,24 +260,34 @@ function buildChunk(cx,cz){
   }
  }
  // különleges fák
- const special=({x,z,kind})=>{
+ const special=({x,z,kind,ax})=>{
   const b=terrainHeight(x,z)+1,r=n=>hash(x,z,n),c=kind<5?.5:0;
-  const disc=(y,R,leaf,alt)=>{const n=Math.ceil(R);for(let dx=-n;dx<=n+1;dx++)for(let dz=-n;dz<=n+1;dz++){const d=Math.hypot(dx-c,dz-c);
-   if(d>R||(d>R-.8&&hash(x+dx,z+dz,900+y)<.25))continue;put(x+dx,y,z+dz,alt&&hash(x+dx+y,z+dz,901)<.15?alt:leaf,false)}};
+  const disc=(y,R,leaf,alt,ox=0,oz=0)=>{const n=Math.ceil(R),px=x+ox,pz=z+oz;for(let dx=-n;dx<=n+1;dx++)for(let dz=-n;dz<=n+1;dz++){const d=Math.hypot(dx-c,dz-c);
+   if(d>R||(d>1&&d>R-.8&&hash(px+dx,pz+dz,900+y)<.25))continue;put(px+dx,y,pz+dz,alt&&hash(px+dx+y,pz+dz,901)<.18?alt:leaf,false)}};
   const crown=(tH,radii,from,leaf,alt)=>radii.forEach((R,i)=>disc(b+tH+from+i,R,leaf,alt));
   const trunk=(w,h,log)=>{for(let i=0;i<w;i++)for(let j=0;j<w;j++)for(let y=terrainHeight(x+i,z+j)+1;y<b+h;y++)put(x+i,y,z+j,log,true)};
-  if(kind===3){const total=13+Math.floor(r(42)*5);
-   for(let k=0;k<=total-5;k++)disc(b+total-1-k,Math.min(4.6,1+k*.4)-(k>2&&k%2?1:0),SPRUCELEAF);
-   trunk(2,total-2,SPRUCELOG)}
-  else if(kind===4){const tH=7+Math.floor(r(43)*2);crown(tH,[4.3,5.2,4.4,2.8],-2,DARKLEAF);trunk(2,tH,DARKLOG)}
-  else if(kind===5){const tH=7+Math.floor(r(44)*2),o=r(45)<.5;crown(tH,[2.3,2.6,2.3,1.5],-3,o?ORANGELEAF:REDLEAF,o?REDLEAF:ORANGELEAF);trunk(1,tH,OAKLOG)}
-  else if(kind===6){crown(7,[3.6,4.5,3.6,2],-2,CHERRYLEAF);
-   for(let dx=-4;dx<=4;dx++)for(let dz=-4;dz<=4;dz++){const d=Math.hypot(dx,dz);if(d>2.5&&d<4.2&&hash(x+dx,z+dz,46)<.18)put(x+dx,b+4,z+dz,CHERRYLEAF,false)}
-   trunk(1,7,CHERRYLOG);for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])put(x+dx,b+5,z+dz,CHERRYLOG,true)}
-  else{crown(8,[1.9,2.4,2.2,1.6,.9],-3,GOLDLEAF);trunk(1,8,BIRCHLOG)}
+  if(kind===3){ // óriás luc: hegyes csúcs, lefelé szélesedő, fogazott emeletek
+   const total=14+Math.floor(r(42)*5),SP=[.8,.8,1.6,.8,1.6,2.6,1.6,2.6,3.6,2.2,3.6,4.3],TAIL=[2.6,3.6,4.3];
+   for(let k=0;k<=total-5;k++)disc(b+total-1-k,k<SP.length?SP[k]:TAIL[(k-SP.length)%3],SPRUCELEAF);
+   trunk(2,total-3,SPRUCELOG)}
+  else if(kind===4){ // sötét tölgy: vastag törzs, széles, lapos korona, rövid ágcsonkok
+   const tH=7+Math.floor(r(43)*2);crown(tH,[3.8,5.2,4.4,2.6],-2,DARKLEAF);trunk(2,tH,DARKLOG);
+   for(const [dx,dz] of [[-1,0],[2,1],[1,-1],[0,2]])put(x+dx,b+tH-2,z+dz,DARKLOG,true)}
+  else if(kind===5){ // őszi tölgy: széles, gömbölyded korona, szétágazó ágak
+   const tH=7+Math.floor(r(44)*2),o=r(45)<.5,m=o?ORANGELEAF:REDLEAF,n=o?REDLEAF:ORANGELEAF;
+   crown(tH,[2.4,3.3,3.4,2.6,1.4],-3,m,n);trunk(1,tH,OAKLOG);
+   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])put(x+dx,b+tH-3,z+dz,OAKLOG,true)}
+  else if(kind===6){ // cseresznye: két oldalág, ágvégi lapos, széles lombok, lelógó virágfürtök
+   trunk(1,6,CHERRYLOG);
+   for(const s of [-1,1]){const at=q=>ax?[0,s*q]:[s*q,0],[ex,ez]=at(3);
+    disc(b+6,3.2,CHERRYLEAF,null,ex,ez);disc(b+7,2.8,CHERRYLEAF,null,ex,ez);disc(b+8,1.6,CHERRYLEAF,null,ex,ez);
+    for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++){const d=Math.hypot(dx,dz);if(d>1.5&&d<3.3&&hash(x+ex+dx,z+ez+dz,46)<.22)put(x+ex+dx,b+5,z+ez+dz,CHERRYLEAF,false)}
+    for(const [q,h] of [[1,4],[2,5],[3,5],[3,6]]){const [dx,dz]=at(q);put(x+dx,b+h,z+dz,CHERRYLOG,true)}}}
+  else{ // aranylevelű nyír: karcsú törzs, magas, ovális korona
+   crown(9,[1.3,2.1,2.4,2.3,1.8,1.2,.6],-4,GOLDLEAF);trunk(1,10,BIRCHLOG)}
  };
  for(const big of [true,false]){const S=big?30:48;
-  for(let gz=Math.floor((Z0-6)/S);gz<=Math.floor((Z0+SZ+6)/S);gz++)for(let gx=Math.floor((X0-6)/S);gx<=Math.floor((X0+SZ+6)/S);gx++)spCell(big,gx,gz).forEach(special)}
+  for(let gz=Math.floor((Z0-8)/S);gz<=Math.floor((Z0+SZ+8)/S);gz++)for(let gx=Math.floor((X0-8)/S);gx<=Math.floor((X0+SZ+8)/S);gx++)spCell(big,gx,gz).forEach(special)}
  // talajtakaró növények
  for(let lz=0;lz<SZ;lz++)for(let lx=0;lx<SZ;lx++){
   const wx=X0+lx,wz=Z0+lz,h=hm[lz*SZ+lx];if(h+1>=H-4)continue;const i=at(lx,h+1,lz);if(B[i]!==AIR)continue;
