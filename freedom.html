@@ -128,7 +128,16 @@ const atlasCanvas=document.createElement('canvas');atlasCanvas.width=atlasCanvas
 {const g=atlasCanvas.getContext('2d');painters.forEach((d,i)=>{const img=g.createImageData(32,32),cl=v=>Math.max(0,Math.min(15,v-8));
  for(let y=0;y<32;y++)for(let x=0;x<32;x++){const o=(cl(y)*16+cl(x))*4;img.data.set(d.subarray(o,o+4),(y*32+x)*4)}
  g.putImageData(img,(i%8)*32,Math.floor(i/8)*32)})}
-const atlas=new THREE.CanvasTexture(atlasCanvas);atlas.magFilter=THREE.NearestFilter;atlas.minFilter=THREE.NearestFilter;atlas.generateMipmaps=false;
+const atlas=new THREE.CanvasTexture(atlasCanvas);atlas.magFilter=THREE.NearestFilter;atlas.minFilter=THREE.NearestMipmapNearestFilter;atlas.generateMipmaps=false;atlas.anisotropy=4;
+// Mipmap: a távoli mintákhoz kicsinyített változatok. Az átlátszó pontok nem keverednek a színbe,
+// és a lomb, fű, nád nem fogy el a távolban (35% fedettségtől a pont látható marad).
+atlas.mipmaps=[atlasCanvas];
+for(let src=atlasCanvas;src.width>1;){const n=src.width/2,c=document.createElement('canvas');c.width=c.height=n;
+ const a=src.getContext('2d').getImageData(0,0,n*2,n*2).data,g=c.getContext('2d'),img=g.createImageData(n,n);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){let r=0,gr=0,b=0,k=0;
+  for(const o of [0,4,n*8,n*8+4]){const i=(y*n*2+x)*8+o;if(a[i+3]>127){r+=a[i];gr+=a[i+1];b+=a[i+2];k++}}
+  if(k/4>=.35)img.data.set([r/k,gr/k,b/k,255],(y*n+x)*4)}
+ g.putImageData(img,0,0);atlas.mipmaps.push(c);src=c}
 const EPS=.0005,TILEUV=[];for(let t=0;t<64;t++){const c=t%8,r=Math.floor(t/8);TILEUV[t]=[(c*32+8)/256+EPS,1-(r*32+24)/256+EPS,(c*32+24)/256-EPS,1-(r*32+8)/256-EPS]}
 // blokk -> [teteje, alja, oldala]
 const BT=[];BT[GRASS]=[T.grassTop,T.dirt,T.grassSide];BT[DIRT]=[T.dirt,T.dirt,T.dirt];BT[STONE]=[T.stone,T.stone,T.stone];BT[SAND]=[T.sand,T.sand,T.sand];
