@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#78a7ff">
 <title>FREEDOM</title>
 <style>
+html{-webkit-text-size-adjust:100%;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#c0d8ff;touch-action:none;font-family:system-ui,sans-serif}
 #world{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;image-rendering:pixelated}
 #controls{position:fixed;left:50%;bottom:max(15px,env(safe-area-inset-bottom));transform:translateX(-50%) scale(var(--s,1));transform-origin:50% 100%;display:grid;grid-template-columns:repeat(5,clamp(48px,7.2vw,66px));grid-template-rows:repeat(2,clamp(48px,7.2vw,66px));gap:7px;z-index:5;user-select:none;-webkit-user-select:none;touch-action:none}
@@ -539,5 +540,14 @@ function fitScale(){const raw=Math.min(innerWidth/1366,innerHeight/768);document
 fitScale();
 function resize(){fitScale();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio||1,COARSE?1.5:2));renderer.setSize(innerWidth,innerHeight,false)}
 addEventListener('resize',resize);addEventListener('orientationchange',resize);
+</script>
+<script>
+// iOS Safari: a véletlen nagyítás (dupla koppintás, csippentés) tiltása. Ha az oldal már nagyítva van, a mozdulatok engedélyezettek, hogy vissza lehessen állítani.
+const zoomed=()=>window.visualViewport&&visualViewport.scale>1.01;
+for(const t of ['gesturestart','gesturechange','gestureend'])document.addEventListener(t,e=>{if(!zoomed())e.preventDefault()},{passive:false});
+document.addEventListener('touchmove',e=>{if(!zoomed()&&(e.touches.length>1||(e.scale&&e.scale!==1)))e.preventDefault()},{passive:false});
+{let last=0;document.addEventListener('touchend',e=>{const n=Date.now();if(!zoomed()&&n-last<350)e.preventDefault();last=n},{passive:false})}
+document.addEventListener('dblclick',e=>{if(!zoomed())e.preventDefault()},{passive:false});
+document.addEventListener('contextmenu',e=>e.preventDefault());
 </script>
 </body></html>
