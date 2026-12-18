@@ -106,7 +106,7 @@
         });
         const data = await response.json();
         if (data.success && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
-          map.setView([data.latitude, data.longitude], 10, { animate: true });
+          map.setView([data.latitude, data.longitude], 11, { animate: true });
         }
       } catch (err) {
         // Csendben marad a világnézet.
