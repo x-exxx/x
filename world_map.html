@@ -53,7 +53,7 @@
   <script>
     // ===== BEÁLLÍTÁSOK – ezeket érdemes átírni =====
     // Kezdő nagyítás: 0 = teljes világ, 1, 2, 3 ... = egyre közelebbi nézet.
-    const KEZDO_NAGYITAS = 0;
+    const KEZDO_NAGYITAS = 4;
     // Erre a pontra közelít, ha a szám nagyobb 0-nál: [szélesség, hosszúság].
     const KEZDOPONT = [47.1625, 19.5033]; // Magyarország közepe
     // ===============================================
@@ -96,7 +96,7 @@
     // a KEZDOPONT körül. Minden lépés egy nagyítási szintet jelent.
     fitWorld();
     map.fitBounds(worldBounds, { padding: [0, 0] });
-    if (KEZDO_NAGYITAS > 4) {
+    if (KEZDO_NAGYITAS > 0) {
       const alap = map.getBoundsZoom(worldBounds); // a teljes világ nagyítása ezen a képernyőn
       map.setView(KEZDOPONT, Math.min(alap + KEZDO_NAGYITAS, 19), { animate: false });
     }
