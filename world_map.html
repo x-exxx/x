@@ -51,6 +51,13 @@
   ></script>
 
   <script>
+    // ===== BEÁLLÍTÁSOK – ezeket érdemes átírni =====
+    // Kezdő nagyítás: 0 = teljes világ, 1, 2, 3 ... = egyre közelebbi nézet.
+    const KEZDO_NAGYITAS = 0;
+    // Erre a pontra közelít, ha a szám nagyobb 0-nál: [szélesség, hosszúság].
+    const KEZDOPONT = [47.1625, 19.5033]; // Magyarország közepe
+    // ===============================================
+
     // A teljes világ határai (Web Mercator vetület).
     const worldBounds = L.latLngBounds(
       L.latLng(-85.05112878, -180),
@@ -85,35 +92,20 @@
       map.setMinZoom(map.getBoundsZoom(worldBounds));
     }
 
-    // Induláskor a teljes világ jelenjen meg.
-    map.fitBounds(worldBounds, { padding: [0, 0] });
+    // Kezdőnézet: 0 = teljes világ, minél nagyobb a szám, annál közelebbről indul
+    // a KEZDOPONT körül. Minden lépés egy nagyítási szintet jelent.
     fitWorld();
+    map.fitBounds(worldBounds, { padding: [0, 0] });
+    if (KEZDO_NAGYITAS > 4) {
+      const alap = map.getBoundsZoom(worldBounds); // a teljes világ nagyítása ezen a képernyőn
+      map.setView(KEZDOPONT, Math.min(alap + KEZDO_NAGYITAS, 19), { animate: false });
+    }
 
     // Képernyőméret-változáskor (pl. telefon forgatása) a térkép frissül.
     window.addEventListener('resize', fitWorld);
 
     // A Leaflet-előtag (zászló + név) eltávolítása; az OpenStreetMap-jelölés megmarad.
     map.attributionControl.setPrefix(false);
-
-    // Kezdőhely az IP-cím alapján. Ha a lekérdezés nem sikerül (hiba, időtúllépés,
-    // hirdetésblokkoló), a térkép egyszerűen a teljes világot mutatja tovább.
-    (async function locateByIp() {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4000);
-      try {
-        const response = await fetch('https://ipwho.is/?fields=success,latitude,longitude', {
-          signal: controller.signal
-        });
-        const data = await response.json();
-        if (data.success && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
-          map.setView([data.latitude, data.longitude], 11, { animate: true });
-        }
-      } catch (err) {
-        // Csendben marad a világnézet.
-      } finally {
-        clearTimeout(timer);
-      }
-    })();
   </script>
 </body>
 </html>
