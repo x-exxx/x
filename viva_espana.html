@@ -26,11 +26,11 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#c0d8ff;tou
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
 // FREEDOM – Minecraft-hű voxelvilág: valódi blokkrács, lapokénti árnyalás, sarokárnyék (smooth lighting),
-// lombkorona alatti félhomály, tölgy, nyír, lucfenyő, óriás luc, sötét tölgy, őszi tölgy, cseresznye, aranylevelű nyír, magas fű, virágok, tavak, felhők, nap.
+// lombkorona alatti félhomály, pálmák, kőfenyő, olajfa, ciprus, aljnövényzet, hullámzó tenger, sétaáló emberek, felhők, nap.
 THREE.ColorManagement.enabled=false;           // a Minecraft is "nyers" színekkel számol
 const COARSE=matchMedia('(pointer:coarse)').matches;
 const VIEW=COARSE?4:6;                           // látótávolság chunkokban
-const CHUNK=16,PAD=4,SZ=CHUNK+PAD*2,H=48,SEA=21;
+const CHUNK=16,PAD=4,SZ=CHUNK+PAD*2,H=64,SEA=21;
 const FOG_COL=0xc0d8ff;                           // a vanilla nappali ködszín
 
 const canvas=document.getElementById('world');
@@ -48,12 +48,10 @@ function vnoise(x,z,s){const x0=Math.floor(x),z0=Math.floor(z),fx=x-x0,fz=z-z0,u
  const a=hash(x0,z0,s),b=hash(x0+1,z0,s),c=hash(x0,z0+1,s),d=hash(x0+1,z0+1,s);const t=a+(b-a)*u,w=c+(d-c)*u;return t+(w-t)*v}
 
 // ---------- blokk azonosítók ----------
-const AIR=0,GRASS=1,DIRT=2,STONE=3,SAND=4,OAKLOG=5,BIRCHLOG=6,SPRUCELOG=7,OAKLEAF=8,BIRCHLEAF=9,SPRUCELEAF=10,WATER=11,
- TALLGRASS=12,FERN=13,DANDELION=14,POPPY=15,AZURE=16,ORCHID=17,BROWNM=18,REDM=19,CANE=20,GRASSH=21,SANDH=22,
- DARKLOG=23,DARKLEAF=24,ORANGELEAF=25,REDLEAF=26,CHERRYLOG=27,CHERRYLEAF=28,GOLDLEAF=29;
-const WHITE=30,ROOF=31,PAVE=32,DOOR=33,WIN=34,PALM=35,DRY=36,TAM=37,TRUNK=38,DWARF=39,REED=40,ORANGE=41;
-const isOpaque=b=>(b>=WHITE&&b<=WIN)||b===TRUNK||(b>=GRASS&&b<=SPRUCELOG)||b===DARKLOG||b===CHERRYLOG;
-const isLeaf=b=>(b>=PALM&&b<=TAM)||b===ORANGE||(b>=OAKLEAF&&b<=SPRUCELEAF)||b===DARKLEAF||b===ORANGELEAF||b===REDLEAF||b===CHERRYLEAF||b===GOLDLEAF;
+const AIR=0,GRASS=1,DIRT=2,STONE=3,SAND=4,OAKLOG=5,SPRUCELOG=7,WATER=11,TALLGRASS=12,DANDELION=14,POPPY=15,GRASSH=21,SANDH=22,DARKLOG=23;
+const WHITE=30,ROOF=31,PAVE=32,DOOR=33,WIN=34,PALM=35,DRY=36,TAM=37,TRUNK=38,DWARF=39,REED=40,ORANGE=41,OLIVE=42,PINE=43,HOLM=44,CYP=45,LAV=46,AGAVE=47,BROOM=48,OPUNTIA=49;
+const isOpaque=b=>(b>=WHITE&&b<=WIN)||b===TRUNK||(b>=GRASS&&b<=SPRUCELOG)||b===DARKLOG;
+const isLeaf=b=>(b>=PALM&&b<=TAM)||(b>=42&&b<=45)||b===ORANGE;
 const isSlab=b=>b===GRASSH||b===SANDH;
 
 // ---------- textúrák (16x16 pixelrajz, vanilla színvilág) ----------
@@ -77,9 +75,7 @@ const logTop=(sd,bark,ring)=>tile(sd,(set,R)=>{for(let y=0;y<16;y++)for(let x=0;
 const leaves=(sd,pal,hole)=>tile(sd,(set,R)=>{fillNoise(set,R,pal,.3);const n=Math.floor(256*hole);
  for(let i=0;i<n;i++){const x=Math.floor(R()*16),y=Math.floor(R()*16);set(x,y,[0,0,0],0);if(R()<.35)set(x+1,y,[0,0,0],0)}});
 const stem=(set,x,y0,y1,c)=>{for(let y=y0;y<=y1;y++)set(x,y,c||'#4f8a2e')};
-const T={grassTop:0,grassSide:1,dirt:2,stone:3,sand:4,oakSide:5,oakTop:6,birchSide:7,birchTop:8,spruceSide:9,spruceTop:10,
- oakLeaf:11,birchLeaf:12,spruceLeaf:13,tallgrass:14,fern:15,dandelion:16,poppy:17,azure:18,orchid:19,brownM:20,redM:21,cane:22,
- darkSide:23,darkTop:24,darkLeaf:25,orangeLeaf:26,redLeaf:27,cherrySide:28,cherryTop:29,cherryLeaf:30,goldLeaf:31};
+const T={grassTop:0,grassSide:1,dirt:2,stone:3,sand:4,oakSide:5,oakTop:6,spruceSide:9,spruceTop:10,tallgrass:14,dandelion:16,poppy:17,darkSide:23,darkTop:24};
 const painters=[];
 painters[T.grassTop]=tile(1,(set,R)=>fillNoise(set,R,PAL.grass,.28));
 painters[T.grassSide]=tile(2,(set,R)=>{fillNoise(set,R,PAL.dirt,.3);for(let x=0;x<16;x++){const dp=2+Math.floor(R()*3);for(let y=0;y<dp;y++)set(x,y,pick(R,PAL.grass))}});
@@ -88,43 +84,17 @@ painters[T.stone]=tile(4,(set,R)=>fillNoise(set,R,PAL.stone,.36));
 painters[T.sand]=tile(5,(set,R)=>fillNoise(set,R,PAL.sand,.3));
 painters[T.oakSide]=barkSide(6,['#3b2c19','#4a3820','#5a4527','#6b5230','#7a5f3b']);
 painters[T.oakTop]=logTop(7,['#4a3820','#5a4527','#6b5230'],['#a98a52','#bd9d63','#a98a52']);
-painters[T.birchSide]=tile(8,(set,R)=>{fillNoise(set,R,['#d8d5ca','#e3e0d5','#cdcabe','#dedbcf'],.4);
- for(let n=0;n<9;n++){const x=Math.floor(R()*14),y=Math.floor(R()*15),w=1+Math.floor(R()*3),c=pick(R,['#2c2c2a','#3d3d38','#555349']);for(let i=0;i<w;i++)set(x+i,y,c);if(R()<.4)set(x,y+1,c)}});
-painters[T.birchTop]=logTop(9,['#d6d3c7','#c9c6ba','#dedbcf'],['#c9b87c','#d6c88e','#c9b87c']);
 painters[T.spruceSide]=barkSide(10,['#2d1f0f','#3a2813','#42301a','#4a3319','#54391c']);
 painters[T.spruceTop]=logTop(11,['#3a2813','#42301a','#2d1f0f'],['#7a5a33','#8a6a3d','#7a5a33']);
-painters[T.oakLeaf]=leaves(12,['#2f5f1b','#35691f','#3f7a26','#4a8a2e','#56982f'],.13);
-painters[T.birchLeaf]=leaves(13,['#5e8a3c','#689444','#72a24a','#7fb056','#8bbd60'],.13);
-painters[T.spruceLeaf]=leaves(14,['#2b4e2d','#325a33','#3d6b3d','#477a47','#527f4f'],.11);
 painters[T.tallgrass]=tile(15,(set,R)=>{for(let b=0;b<9;b++){const x=1+Math.floor(b*1.6+R()),h=6+Math.floor(R()*8),lean=R()<.5?-1:1;
  for(let k=0;k<h;k++){const y=15-k,xx=x+(k>h*.55?lean:0),c=k<h*.35?'#4c8a2c':k<h*.7?'#5a9a34':'#7bc247';set(xx,y,c);if(k<h*.3&&R()<.5)set(xx+1,y,'#4c8a2c')}}});
-painters[T.fern]=tile(16,set=>{stem(set,7,3,15,'#3f7a2a');stem(set,8,8,15,'#3f7a2a');
- for(let y=4;y<=13;y++){const len=Math.max(1,Math.round((y-2)*.55)),c=y%2?'#4f9234':'#3f7a2a';for(let k=1;k<=len;k++){set(7-k,y+(k>2?-1:0),c);set(8+k,y+(k>2?-1:0),c)}}});
 painters[T.dandelion]=tile(17,set=>{stem(set,7,8,15);set(8,12,'#5b9a33');set(6,10,'#5b9a33');
  for(const [x,y] of [[6,5],[7,5],[8,5],[5,6],[6,6],[7,6],[8,6],[9,6],[6,7],[7,7],[8,7]])set(x,y,'#f5dc3a');set(7,6,'#e6b800')});
 painters[T.poppy]=tile(18,set=>{stem(set,7,8,15);set(8,12,'#5b9a33');set(6,11,'#5b9a33');
  for(let y=4;y<=7;y++)for(let x=5;x<=9;x++)if(!((x===5||x===9)&&(y===4||y===7)))set(x,y,'#d62f27');set(7,5,'#7a1a14');set(7,6,'#2a1a1a')});
-painters[T.azure]=tile(19,set=>{stem(set,7,8,15);set(8,12,'#5b9a33');
- for(const [x,y] of [[7,4],[6,5],[8,5],[5,6],[9,6],[6,7],[8,7],[7,8],[7,6]])set(x,y,'#f0f0f0');set(7,5,'#c8d44a');set(6,6,'#d6dcf0');set(8,6,'#d6dcf0')});
-painters[T.orchid]=tile(20,set=>{stem(set,7,8,15);set(8,12,'#5b9a33');set(6,10,'#5b9a33');
- for(let y=4;y<=7;y++)for(let x=5;x<=9;x++)if(!((x===5||x===9)&&(y===4||y===7)))set(x,y,'#37c8e8');set(7,5,'#bdf4ff');set(7,6,'#8ae8f6')});
-painters[T.brownM]=tile(21,set=>{for(let y=11;y<=15;y++){set(7,y,'#d5c7a8');set(8,y,'#c8b79a')}
- for(let x=4;x<=11;x++){set(x,10,'#7d5a3a');set(x,9,'#9a7552')}for(let x=5;x<=10;x++)set(x,8,'#9a7552')});
-painters[T.redM]=tile(22,set=>{for(let y=9;y<=15;y++){set(7,y,'#e6dcc4');set(8,y,'#d5c7a8')}
- for(let x=3;x<=12;x++){set(x,8,'#a82320');set(x,7,'#cc2e2a')}for(let x=4;x<=11;x++)set(x,6,'#cc2e2a');
- for(let x=5;x<=10;x++)set(x,5,'#cc2e2a');set(5,7,'#f2f2f2');set(9,7,'#f2f2f2');set(7,6,'#f2f2f2');set(6,5,'#f2f2f2')});
-painters[T.cane]=tile(23,set=>{for(const x of [3,8,12]){for(let y=0;y<16;y++){const node=y%5===0;set(x,y,node?'#6a9f3a':'#9fcf5a');set(x+1,y,node?'#5b8c33':'#86bd4a')}}
- set(5,4,'#86bd4a');set(6,5,'#86bd4a');set(10,9,'#86bd4a');set(11,10,'#86bd4a');set(2,9,'#86bd4a');set(1,10,'#86bd4a')});
 
 painters[T.darkSide]=barkSide(31,['#1f1509','#2a1d0e','#342512','#3e2d17']);
 painters[T.darkTop]=logTop(32,['#2a1d0e','#342512'],['#6e5232','#80603b','#6e5232']);
-painters[T.darkLeaf]=leaves(33,['#173a12','#1d4516','#24521b','#2c5f21'],.09);
-painters[T.orangeLeaf]=leaves(34,['#b85a10','#d06c14','#e3811c','#f09a2c'],.13);
-painters[T.redLeaf]=leaves(35,['#8c1f14','#a62a1a','#c03821','#d24a2a'],.13);
-painters[T.cherrySide]=barkSide(36,['#6b3a44','#824b55','#985c66','#ab6e76']);
-painters[T.cherryTop]=logTop(37,['#824b55','#985c66'],['#d99a98','#e8b0ac','#d99a98']);
-painters[T.cherryLeaf]=leaves(38,['#e58fb4','#eea3c3','#f5b8d2','#fbcfe0','#d97aa3'],.12);
-painters[T.goldLeaf]=leaves(39,['#c9a214','#dcb81c','#eccb2e','#f7de4c'],.14);
 
 const noise=(i,p,k=.3)=>tile(i,(set,R)=>fillNoise(set,R,p,k));
 painters[32]=noise(32,['#f4f1e8','#efebe0','#f8f6ef'],.3);
@@ -143,6 +113,12 @@ painters[46]=tile(46,set=>{for(const x of [2,5,8,11,14])for(let y=0;y<16;y++){se
 painters[43]=noise(43,['#2457b8','#1f4ea6','#2d63c4']);
 painters[44]=noise(44,['#b9603a','#a85432','#c66e45']);
 painters[45]=tile(45,(set,R)=>{for(let i=0;i<34;i++)set(2+R()*12|0,8+R()*8|0,pick(R,['#3f7a2a','#5b9a33']));for(const [x,y] of [[4,8],[10,6],[7,9]])for(let a=0;a<3;a++)for(let b=0;b<3;b++)set(x+a,y+b,a===1&&b===1?'#ff7a6a':'#d8232a')});
+painters[47]=leaves(47,['#7f9368','#8fa376','#6e8458','#a1b085'],.22);painters[48]=leaves(48,['#2f5a2e','#3b6b35','#274c28'],.2);
+painters[49]=leaves(49,['#3d5a35','#4a6b3e','#34502e'],.12);painters[50]=leaves(50,['#1f3d26','#2a4b2f','#173020'],.1);
+painters[51]=tile(51,set=>{for(const x of [3,6,9,12])for(let y=5;y<16;y++){set(x,y,'#7d8f5a');if(y<10){set(x,y,y%2?'#8b5fbf':'#a37ad6');set(x+1,y,'#8b5fbf')}}});
+painters[52]=tile(52,set=>{for(let a=-70;a<=70;a+=14)for(let r=0;r<11;r++)set(Math.round(8+Math.sin(a*Math.PI/180)*r*.9),Math.round(15-Math.cos(a*Math.PI/180)*r),r%3?'#5f8f86':'#7aa89c')});
+painters[54]=tile(54,(set,R)=>{for(const [cx,cy,rw,rh] of [[8,12,5,4],[5,7,4,3],[11,6,4,3]])for(let y=cy-rh;y<=cy+rh;y++)for(let x=cx-rw;x<=cx+rw;x++)if(((x-cx)/rw)**2+((y-cy)/rh)**2<=1)set(x,y,R()<.12?'#e8e0b8':'#5f8f3a');for(const [x,y] of [[5,3],[11,2],[9,7]])set(x,y,'#c4284a')});
+painters[53]=tile(53,(set,R)=>{for(const x of [3,7,11])for(let y=4;y<16;y++){set(x,y,'#6d8a3a');if(y<10&&R()<.7){set(x+1,y,'#f0cf3a');set(x-1,y,'#f0cf3a')}}});
 const atlasCanvas=document.createElement('canvas');atlasCanvas.width=atlasCanvas.height=256;   // 32 px-es cellák: 16 px minta + 8 px védőszegély
 {const g=atlasCanvas.getContext('2d');painters.forEach((d,i)=>{const img=g.createImageData(32,32),cl=v=>Math.max(0,Math.min(15,v-8));
  for(let y=0;y<32;y++)for(let x=0;x<32;x++){const o=(cl(y)*16+cl(x))*4;img.data.set(d.subarray(o,o+4),(y*32+x)*4)}
@@ -160,13 +136,12 @@ for(let src=atlasCanvas;src.width>1;){const n=src.width/2,c=document.createEleme
 const EPS=.0005,TILEUV=[];for(let t=0;t<64;t++){const c=t%8,r=Math.floor(t/8);TILEUV[t]=[(c*32+8)/256+EPS,1-(r*32+24)/256+EPS,(c*32+24)/256-EPS,1-(r*32+8)/256-EPS]}
 // blokk -> [teteje, alja, oldala]
 const BT=[];BT[GRASS]=[T.grassTop,T.dirt,T.grassSide];BT[DIRT]=[T.dirt,T.dirt,T.dirt];BT[STONE]=[T.stone,T.stone,T.stone];BT[SAND]=[T.sand,T.sand,T.sand];
-BT[OAKLOG]=[T.oakTop,T.oakTop,T.oakSide];BT[BIRCHLOG]=[T.birchTop,T.birchTop,T.birchSide];BT[SPRUCELOG]=[T.spruceTop,T.spruceTop,T.spruceSide];
-BT[DARKLOG]=[T.darkTop,T.darkTop,T.darkSide];BT[CHERRYLOG]=[T.cherryTop,T.cherryTop,T.cherrySide];
-for(const [id,t] of [[DARKLEAF,T.darkLeaf],[ORANGELEAF,T.orangeLeaf],[REDLEAF,T.redLeaf],[CHERRYLEAF,T.cherryLeaf],[GOLDLEAF,T.goldLeaf]])BT[id]=[t,t,t];
+BT[OAKLOG]=[T.oakTop,T.oakTop,T.oakSide];BT[SPRUCELOG]=[T.spruceTop,T.spruceTop,T.spruceSide];
+BT[DARKLOG]=[T.darkTop,T.darkTop,T.darkSide];
 BT[GRASSH]=BT[GRASS];BT[SANDH]=BT[SAND];
-BT[OAKLEAF]=[T.oakLeaf,T.oakLeaf,T.oakLeaf];BT[BIRCHLEAF]=[T.birchLeaf,T.birchLeaf,T.birchLeaf];BT[SPRUCELEAF]=[T.spruceLeaf,T.spruceLeaf,T.spruceLeaf];
 
 for(const [id,t,side] of [[WHITE,32],[ROOF,33],[PAVE,34],[DOOR,32,35],[WIN,32,36],[PALM,37],[DRY,38],[TAM,39],[TRUNK,40],[ORANGE,37]])BT[id]=[t,t,side||t];
+for(let id=42;id<=45;id++)BT[id]=[id+5,id+5,id+5];
 const waterCanvas=document.createElement('canvas');waterCanvas.width=waterCanvas.height=16;
 {const g=waterCanvas.getContext('2d'),d=tile(30,(set,R)=>{fillNoise(set,R,['#3f76e4','#3a6cdc','#4a82ea','#3563d4','#4d86ee'],.4);});
  for(let i=3;i<1024;i+=4)d[i]=185;g.putImageData(new ImageData(d,16,16),0,0)}
@@ -188,14 +163,25 @@ const plaza=(x,z)=>inBox(x,z,-2,22,-108,-84);
 const avenue=(x,z)=>inBox(x,z,-6,6,-44,-1);
 const park=(x,z)=>inBox(x,z,-22,22,-44,-22)&&!avenue(x,z);
 function surfHH(x,z){if(pier(x,z))return 2*SEA+2;const c=coast(x);if(z>c)return 2*SEA-2;if(z>8)return plant(x,z)?2*SEA+2:2*SEA+1;
- if(z<-150)return 2*SEA+2+Math.floor(Math.min(24,(-150-z)*(.12+(x<-20?.22:.05)+vnoise(x/20,z/20,5)*.1)));return 2*SEA+2}
+ if(z<-150)return 2*SEA+2+Math.floor(Math.min(12,(-150-z)*(.12+(x<-20?.22:.05)+vnoise(x/20,z/20,5)*.1)));return 2*SEA+2}
 function terrainHeight(x,z){return ((surfHH(x,z)+1)>>1)-1}
-function ground(x,z,odd){if(pier(x,z))return STONE;if(z>8)return odd?SANDH:SAND;if(z<-150||park(x,z))return odd?GRASSH:GRASS;return PAVE}
+function ground(x,z,odd){if(pier(x,z))return STONE;if(z>8)return odd?SANDH:SAND;if(z<-150){if(meadow(x,z)&&sandy(x,z))return SAND;return odd?GRASSH:GRASS}if(park(x,z))return odd?GRASSH:GRASS;const q=lot(x,z);if(q&&q.vacant&&q.r<.12)return GRASS;return PAVE}
 // házak 10x10-es telkeken, köztük szűk utcák
-function house(x,z){const gx=Math.floor((x+3)/10),gz=Math.floor(z/10),lx=x+3-gx*10,lz=z-gz*10,cx=gx*10+1,cz=gz*10+4;
- const old=cz<-52&&cz>-148&&!inBox(cx,cz,-6,26,-112,-80),front=cz>-40&&cz<-6&&Math.abs(cx)>24;
- if(!(old||front)||lx>6||lz>6)return null;return {lx,lz,h:3+Math.floor(hash(gx,gz,9)*(front?6:3))}}
+const LP=12; // telekméret: 7x7-es ház + 5 blokk széles utca
+function lot(x,z){const gx=Math.floor((x+3)/LP),gz=Math.floor(z/LP),lx=x+3-gx*LP,lz=z-gz*LP,cx=gx*LP,cz=gz*LP+3;
+ const old=cz<-54&&cz>-146&&!inBox(cx,cz,-8,28,-114,-78),front=cz>-42&&cz<-6&&Math.abs(cx)>26;
+ if(!(old||front)||lx>6||lz>6)return null;
+ const r=hash(gx,gz,9);return {lx,lz,r,vacant:r<.22,h:3+Math.floor(hash(gx,gz,10)*(front?6:3))}}
+function house(x,z){const q=lot(x,z);return q&&!q.vacant?q:null}
+const PLAT=2*SEA+14,meadow=(x,z)=>z<-150&&surfHH(x,z)===PLAT,clearing=(x,z)=>vnoise(x/60,z/60,98)*.6+vnoise(x/18,z/18,99)*.4>.6,sandy=(x,z)=>vnoise(x/70,z/70,111)*.6+vnoise(x/22,z/22,112)*.4>.76;
+function meadowTree(x,z){const d=vnoise(x/26,z/26,91)*.7+vnoise(x/9,z/9,93)*.3,r=hash(x,z,61),s=vnoise(x/45,z/45,92),q=hash(x,z,65),p=.002+Math.max(0,d-.45)*.04;
+ if(clearing(x,z)||sandy(x,z))return null;
+ if(s>=.28&&s<.5&&((x%10)+10)%10===0&&((z%10)+10)%10===0&&hash(x,z,64)<.7)return 'olive';
+ if(r>=p)return null;
+ return s<.28?(q<.85?'pine':'holm'):s<.5?'olive':s<.75?(q<.6?'holm':'pine'):(q<.5?'olive':q<.85?'holm':'cypress')}
 function plant(x,z){const r=hash(x,z,61),g=(a,b)=>((x%a)+a)%a===0&&z===b;
+ if(z<-150)return meadow(x,z)?meadowTree(x,z):null;
+ const q=lot(x,z);if(q&&q.vacant&&q.lx===3&&q.lz===3)return q.r<.07?'orange':q.r<.14?'fanpalm':'olive';
  if(g(9,1))return 'fanpalm';
  if(g(7,-46)||g(7,-53)&&false)return 'datepalm';
  if((x===-7||x===7)&&z<-2&&z>-44&&z%8===0)return 'datepalm';
@@ -225,7 +211,7 @@ function mkGeo(buf){if(!buf.n)return null;const g=new THREE.BufferGeometry();g.s
 const chunks=new Map();
 function buildChunk(cx,cz){
  const B=new Uint8Array(SZ*SZ*H),X0=cx*CHUNK-PAD,Z0=cz*CHUNK-PAD,at=(lx,y,lz)=>(y*SZ+lz)*SZ+lx;
- const hm=new Int16Array(SZ*SZ),sh=new Int16Array(SZ*SZ),lim=new Int16Array(SZ*SZ);let minH=999,maxH=0;
+ const hm=new Int16Array(SZ*SZ),sh=new Int16Array(SZ*SZ);let minH=999,maxH=0;
  for(let lz=0;lz<SZ;lz++)for(let lx=0;lx<SZ;lx++){
   const hh=surfHH(X0+lx,Z0+lz),h=((hh+1)>>1)-1,odd=hh&1;hm[lz*SZ+lx]=h;sh[lz*SZ+lx]=hh;if(h<minH)minH=h;if(h>maxH)maxH=h;
   const top=ground(X0+lx,Z0+lz,odd);
@@ -240,17 +226,31 @@ function buildChunk(cx,cz){
   if(edge)for(let t=0;t<h;t++){let id=WHITE;if(u===3&&t<2)id=DOOR;else if(t%3===1&&(u===1||u===5))id=WIN;put(x,Y+t,z,id)}
   const k=Math.min(a,6-a,b,6-b);put(x,Y+h+Math.min(k,2),z,ROOF);if(edge)put(x,Y+h,z,ROOF)}
  for(let oz=Z0-6;oz<Z0+SZ+6;oz++)for(let ox=X0-6;ox<X0+SZ+6;ox++){
-  const p=plant(ox,oz);if(!p||house(ox,oz))continue;const r=hash(ox,oz,62);
+  const p=plant(ox,oz);if(!p||house(ox,oz))continue;const r=hash(ox,oz,62),Y=terrainHeight(ox,oz)+1;
   const trunk=n=>{for(let t=0;t<n;t++)put(ox,Y+t,oz,TRUNK)};
   if(p==='fanpalm'){const n=10+Math.floor(r*4);trunk(n);for(const [a,b] of DIR){put(ox+a,Y+n,oz+b,PALM);put(ox+2*a,Y+n-(a&&b?1:0),oz+2*b,PALM)}
    for(const [a,b] of DIR.slice(0,4)){put(ox+a,Y+n-1,oz+b,DRY);put(ox+a,Y+n-2,oz+b,DRY)}put(ox,Y+n,oz,PALM);put(ox,Y+n+1,oz,PALM)}
   else if(p==='datepalm'){const n=7+Math.floor(r*2);trunk(n);put(ox,Y+n,oz,PALM);put(ox,Y+n+1,oz,PALM);
    DIR.forEach(([a,b],i)=>{const L=i<4?5:3;for(let k=1;k<=L;k++)put(ox+a*k,Y+n+(k<3?1:k<5?0:-1),oz+b*k,PALM)});for(const [a,b] of DIR.slice(0,4))put(ox+a,Y+n-1,oz+b,DRY)}
-  else{const leaf=p==='orange'?ORANGE:TAM;trunk(3);for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=3;dy<=5;dy++)if(Math.hypot(dx,dz,(dy-4)*1.4)<2.4&&hash(ox+dx,oz+dz,70+dy)<.85)put(ox+dx,Y+dy,oz+dz,leaf)}
+  else if(p==='olive'||p==='holm'){const n=p==='olive'?2:3+(r>.5?1:0),L=p==='olive'?OLIVE:HOLM,R=p==='olive'?2.4:3.1,cy=p==='olive'?1:2;for(let t=0;t<n;t++)put(ox,Y+t,oz,OAKLOG);
+   for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++)for(let dy=0;dy<=4;dy++)if(Math.hypot(dx,dz,(dy-cy)*1.3)<R&&((!dx&&!dz&&dy<2)||hash(ox+dx,oz+dz,71+dy)<.88))put(ox+dx,Y+n+dy,oz+dz,L)}
+  else if(p==='pine'){const n=7+Math.floor(r*4);for(let t=0;t<n;t++)put(ox,Y+t,oz,SPRUCELOG);
+   for(let dx=-4;dx<=4;dx++)for(let dz=-4;dz<=4;dz++){const e=Math.hypot(dx,dz);if(e<4.2&&(e<1||hash(ox+dx,oz+dz,72)<.92))put(ox+dx,Y+n+(e>2.6?-1:0),oz+dz,PINE);if(e<2.6)put(ox+dx,Y+n+1,oz+dz,PINE);if(e<1.5)put(ox+dx,Y+n+2,oz+dz,PINE)}}
+  else if(p==='cypress'){const n=1+Math.floor(r*2),t2=7+Math.floor(r*4);for(let t=0;t<n;t++)put(ox,Y+t,oz,DARKLOG);
+   for(let dy=n;dy<n+t2;dy++)for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)if(Math.abs(dx)+Math.abs(dz)<=(dy<n+t2-2&&dy>n+1?1:0))put(ox+dx,Y+dy,oz+dz,CYP)}
+  else{const leaf=p==='orange'?ORANGE:TAM;trunk(3);for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=3;dy<=5;dy++)if(Math.hypot(dx,dz,(dy-4)*1.4)<2.4&&((!dx&&!dz&&dy<5)||hash(ox+dx,oz+dz,70+dy)<.85))put(ox+dx,Y+dy,oz+dz,leaf)}
  }
  // világítótorony és a narancsfás tér kútja
  for(let y=0;y<15;y++)for(let a=0;a<2;a++)for(let b=0;b<2;b++)put(-65+a,Y+y,60+b,y===12?WIN:y===14?ROOF:WHITE);
  for(let a=8;a<=11;a++)for(let b=-98;b<=-95;b++)if(a===8||a===11||b===-98||b===-95)put(a,Y,b,STONE);
+ // a dombtetői rét aljnövényzete: ritka, foltokban változó, tisztásokkal
+ for(let lz=0;lz<SZ;lz++)for(let lx=0;lx<SZ;lx++){const x=X0+lx,z=Z0+lz;if(z>-150||!meadow(x,z))continue;const h=hm[lz*SZ+lx];if(B[at(lx,h+1,lz)])continue;
+  const d=vnoise(x/26,z/26,91)*.7+vnoise(x/9,z/9,93)*.3,s=vnoise(x/14,z/14,97),r=hash(x,z,95),u=hash(x,z,96);let id=0;
+  const cl=clearing(x,z);
+  if(sandy(x,z)){if(r<.07)id=[DWARF,AGAVE,OPUNTIA,TALLGRASS][Math.floor(u*4)]}
+  else if(r<(cl?.2:.1+.25*d))id=cl?[DANDELION,POPPY,TALLGRASS,TALLGRASS,POPPY][Math.floor(u*5)]:s<.2?(u<.8?LAV:TALLGRASS):s<.38?(u<.75?BROOM:TALLGRASS):s<.52?[DANDELION,POPPY,TALLGRASS][Math.floor(u*3)]:s<.7?TALLGRASS:s<.84?(u<.5?DWARF:u<.62?AGAVE:TALLGRASS):HOLM;
+  else if(r>.95)id=TALLGRASS;
+  if(id){B[at(lx,h+1,lz)]=id;if(id===HOLM&&u>.4)B[at(lx,h+2,lz)]=HOLM}}
  // törpepálma és nád a homokban
  for(let lz=0;lz<SZ;lz++)for(let lx=0;lx<SZ;lx++){const x=X0+lx,z=Z0+lz,h=hm[lz*SZ+lx];if(z<=9||z>coast(x)-5||pier(x,z)||B[at(lx,h+1,lz)])continue;
   const reed=vnoise(x/11,z/11,77)>.72&&(x>35||x<-75)&&z<22;
@@ -269,8 +269,8 @@ function buildChunk(cx,cz){
  for(let y=loY;y<=hiY;y++)for(let lz=PAD;lz<PAD+CHUNK;lz++)for(let lx=PAD;lx<PAD+CHUNK;lx++){
   const b=B[at(lx,y,lz)];if(!b)continue;
   const wx=cx*CHUNK+lx-PAD,wz=cz*CHUNK+lz-PAD;
-  if((b>=TALLGRASS&&b<=CANE)||b===DWARF||b===REED){ // keresztsíkos növény
-   const br=BR[L[at(lx,y,lz)]],tu=TILEUV[b===DWARF?41:b===REED?(blk(lx,y+1,lz)===REED?46:42):b+2],dy=(()=>{let k=y-1;while(b===REED&&blk(lx,k,lz)===REED)k--;return isSlab(blk(lx,k,lz))?-.5:0})(),ox=b===CANE?0:(hash(wx,wz,80)-.5)*.5,oz=b===CANE?0:(hash(wx,wz,81)-.5)*.5,x=wx+ox,z=wz+oz;
+  if(b===TALLGRASS||b===DANDELION||b===POPPY||b===DWARF||b===REED||(b>=LAV&&b<=OPUNTIA)){ // keresztsíkos növény
+   const br=BR[L[at(lx,y,lz)]],tu=TILEUV[b>=LAV?b+5:b===DWARF?41:b===REED?(blk(lx,y+1,lz)===REED?46:42):b+2],dy=(()=>{let k=y-1;while(b===REED&&blk(lx,k,lz)===REED)k--;return isSlab(blk(lx,k,lz))?-.5:0})(),ox=(hash(wx,wz,80)-.5)*.5,oz=(hash(wx,wz,81)-.5)*.5,x=wx+ox,z=wz+oz;
    const UV=[[tu[0],tu[1]],[tu[2],tu[1]],[tu[2],tu[3]],[tu[0],tu[3]]],cl=[br,br,br,br];
    pushQuad(C,[[x+.15,y+dy,z+.15],[x+.85,y+dy,z+.85],[x+.85,y+dy+1,z+.85],[x+.15,y+dy+1,z+.15]],cl,UV,false);
    pushQuad(C,[[x+.85,y+dy,z+.15],[x+.15,y+dy,z+.85],[x+.15,y+dy+1,z+.85],[x+.85,y+dy+1,z+.15]],cl,UV,false);
@@ -442,7 +442,7 @@ function updateSky(now,force){
 // ---------- spanyol zászló a móló külső sarkán ----------
 const lit=[];const mat=(c,o={})=>{const m=new THREE.MeshBasicMaterial({color:c,...o});lit.push([m,m.color.clone()]);return m};
 const mats={},M=c=>mats[c]||(mats[c]=[.8,.8,1,.55,.9,.7].map(s=>{const m=mat(c);lit[lit.length-1][1].multiplyScalar(s);return m}));
-const box=(parent,w,h,d,c,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c));m.position.set(x,y,z);parent.add(m);return m};
+const BG={},box=(parent,w,h,d,c,x,y,z)=>{const m=new THREE.Mesh(BG[w+'_'+h+'_'+d]||=new THREE.BoxGeometry(w,h,d),M(c));m.position.set(x,y,z);parent.add(m);return m};
 box(scene,.12,3.6,.12,'#c9ccd1',-30.5,23.8,61.5);box(scene,.22,.18,.22,'#e8c34a',-30.5,25.68,61.5);
 const fc=document.createElement('canvas');fc.width=48;fc.height=32;
 {const g=fc.getContext('2d'),R=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
@@ -472,23 +472,35 @@ function makePerson(kind){
  for(const s of [-1,1]){box(g,.04,w?.42:.14,.3,hair,s*.2,w?1.56:1.71,-.03);box(g,.06,.05,.02,'#2b1a10',s*.085,1.61,.185)}
  box(g,.12,.03,.02,'#9c4a3c',0,1.48,.185);
  g.scale.setScalar(H0/1.85);scene.add(g);const p={g,legs,arms,x:0,z:0,ph:Math.random()*6};people.push(p);return p}
-function walkable(x,z){if(x<-45||x>45||z<-126||z>-3)return false;
+function walkRaw(x,z){if(z<-148||z>-5)return false;
  for(let a=x-1;a<=x+1;a++)for(let b=z-1;b<=z+1;b++)if(surfHH(a,b)!==2*SEA+2||house(a,b)||plant(a,b)||inBox(a,b,8,11,-98,-95))return false;return true}
+const wmemo=new Map(),walkable=(x,z)=>{const k=x*4096+z;let v=wmemo.get(k);if(v===undefined){v=walkRaw(x,z);wmemo.set(k,v)}return v};
 const D4=[[1,0],[-1,0],[0,1],[0,-1]];
-for(const kinds of [['m'],['f','m'],['f','c','m'],['f'],['f','f'],['m','c','f'],['m','m'],['f','c']]){
- let cx=0,cz=-20;for(let i=0;i<500;i++){const x=Math.floor(Math.random()*50-25),z=Math.floor(-4-Math.random()*(groups.length<3?40:110));
-  if(walkable(x,z)&&!groups.some(o=>Math.hypot(o.cx-x,o.cz-z)<6)){cx=x;cz=z;break}}
- groups.push({cx,cz,tx:cx,tz:cz,k:0,dir:rnd(D4),a:0,v:.7+Math.random()*.4,m:kinds.map(makePerson)})}
+const mix=()=>{const r=Math.random(),q=Math.random(),g=()=>Math.random()<.5?'m':'f';return r<.38?[g()]:r<.68?(q<.2?['m','m']:q<.4?['f','f']:['f','m']):r<.84?['f','m','c']:r<.94?[g(),'c']:['f','m','c','c']};
+const GN=16,RS=60; // 16 csoport (kb. 28 ember) mindig csak a játékos körül, RS sugarú körben a városban
+for(let i=0;i<GN;i++)groups.push({cx:0,cz:0,tx:0,tz:0,k:0,dir:rnd(D4),a:0,v:.55+Math.random()*.65,st:.6+Math.random()*.38,on:false,wait:0,m:mix().map(makePerson)});
+function respawn(G){
+ const f=[-Math.sin(player.heading),-Math.cos(player.heading)];
+ for(let i=0;i<60;i++){const ang=Math.random()*6.283,d=26+Math.random()*(RS-32),x=Math.round(player.x+Math.cos(ang)*d),z=Math.round(player.z+Math.sin(ang)*d);
+  if(!walkable(x,z))continue;
+  const dd=Math.hypot(x-player.x,z-player.z);
+  if(i<40&&((x-player.x)*f[0]+(z-player.z)*f[1])/dd>.3)continue; // lehetőleg ne a szemed előtt jelenjenek meg
+  if(groups.some(o=>o!==G&&o.on&&Math.hypot(o.cx-x,o.cz-z)<9))continue;
+  G.cx=G.tx=x;G.cz=G.tz=z;G.k=0;G.on=true;G.dir=rnd(D4);G.a=Math.atan2(G.dir[0],G.dir[1]);
+  for(const [p,px,pz] of place(G,x+.5,z+.5,G.a)){p.x=px;p.z=pz}return}
+ G.on=false}
 function place(G,x,z,a){return G.m.map((p,i)=>{const o=(i-(G.m.length-1)/2)*.68;return [p,x+Math.cos(a)*o,z-Math.sin(a)*o]})}
 function updateLife(dt,now){
  for(const G of groups){
+  if(G.on&&Math.hypot(G.cx-player.x,G.cz-player.z)>RS+14)G.on=false,G.wait=0;
+  if(!G.on){G.wait-=dt;if(G.wait<=0){G.wait=1;respawn(G)}if(!G.on){for(const p of G.m)p.g.visible=false;continue}}
   if(G.tx===G.cx&&G.tz===G.cz){
    const ok=D4.filter(d=>walkable(G.cx+d[0],G.cz+d[1])),fwd=ok.find(d=>d[0]===G.dir[0]&&d[1]===G.dir[1]),turn=ok.filter(d=>d[0]!==-G.dir[0]||d[1]!==-G.dir[1]);
-   if(ok.length){G.dir=fwd&&Math.random()<.85?fwd:rnd(turn.length?turn:ok);G.tx=G.cx+G.dir[0];G.tz=G.cz+G.dir[1];G.k=0}}
+   if(ok.length){G.dir=fwd&&Math.random()<G.st?fwd:rnd(turn.length?turn:ok);G.tx=G.cx+G.dir[0];G.tz=G.cz+G.dir[1];G.k=0}}
   const want=Math.atan2(G.tx-G.cx||G.dir[0],G.tz-G.cz||G.dir[1]),da=Math.atan2(Math.sin(want-G.a),Math.cos(want-G.a));G.a+=da*Math.min(1,dt*5);
   const k=Math.min(1,G.k+dt*G.v),x=G.cx+.5+(G.tx-G.cx)*k,z=G.cz+.5+(G.tz-G.cz)*k,next=place(G,x,z,G.a);
   const wait=next.some(([p,px,pz])=>{const d=Math.hypot(px-player.x,pz-player.z);return d<.75&&d<Math.hypot(p.x-player.x,p.z-player.z)});
-  const meet=groups.some(o=>o!==G&&Math.hypot(o.cx-G.tx,o.cz-G.tz)<2&&Math.hypot(o.cx-G.tx,o.cz-G.tz)<Math.hypot(o.cx-G.cx,o.cz-G.cz));
+  const meet=groups.some(o=>o!==G&&o.on&&Math.hypot(o.cx-G.tx,o.cz-G.tz)<2&&Math.hypot(o.cx-G.tx,o.cz-G.tz)<Math.hypot(o.cx-G.cx,o.cz-G.cz));
   if(meet){[G.cx,G.cz,G.tx,G.tz]=[G.tx,G.tz,G.cx,G.cz];G.k=1-G.k;G.dir=[-G.dir[0],-G.dir[1]]}
   else if(!wait){G.k=k;for(const [p,px,pz] of next){p.x=px;p.z=pz;p.ph+=dt*G.v*5}if(k===1){G.cx=G.tx;G.cz=G.tz}}
   for(const p of G.m){const s=wait?0:Math.sin(p.ph)*.5;p.g.position.set(p.x,SEA+1,p.z);p.g.rotation.y=G.a;p.g.visible=Math.hypot(p.x-player.x,p.z-player.z)<FOGFAR;
