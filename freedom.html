@@ -1749,9 +1749,11 @@
         g.putImageData(img, 0, 0);
         moonTex.needsUpdate = true;
       }
+      // alphaTest (nem transparent): a fázis árnyékos része kivágódik, de a Hold az átlátszatlan tárgyak között marad,
+      // ezért a Nappal együtt az ég része (előbb rajzolódik, mint a táj), és nem takarja el a tájat
       const moonMat = new THREE.MeshBasicMaterial({
         map: moonTex,
-        transparent: true,
+        alphaTest: 0.5,
         fog: false,
         depthWrite: false,
         depthTest: false,
