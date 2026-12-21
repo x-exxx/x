@@ -1,9 +1,11 @@
 <!DOCTYPE html>
 <html lang="hu">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>MATRIX</title>
+
     <style>
         * {
             margin: 0;
@@ -11,7 +13,8 @@
             box-sizing: border-box;
         }
 
-        html, body {
+        html,
+        body {
             width: 100%;
             height: 100%;
             overflow: hidden;
@@ -26,20 +29,71 @@
         }
     </style>
 </head>
+
 <body>
     <canvas id="matrix"></canvas>
 
     <script>
+        'use strict';
+
+        /* ==========================================================
+           BEÁLLÍTÁSOK
+           ========================================================== */
+        const CONFIG = {
+            frameMs:       60,     // képkockák közti idő (~16 kép/mp)
+            maxDpr:        2,      // max. pixelsűrűség (éles, de nem terheli túl a 4K-t)
+            minFont:       14,     // legkisebb betűméret (px)
+            maxFont:       26,     // legnagyobb betűméret (px)
+            fontDivisor:   48,     // betűméret = kisebbik képoldal / ennyi
+            fadeAlpha:     0.06,   // halványítás mértéke képkockánként
+            resetChance:   0.025,  // esély az oszlop újraindulására a képernyő alja után
+            resizeDelayMs: 150,    // átméretezés késleltetése (debounce)
+            chars:         ['0', '1'],
+            colors: {
+                background: '#000',
+                fade:       'rgba(0, 0, 0, ' + 0.06 + ')',
+                normal:     '#0f0',
+                light:      '#cfc',
+                white:      '#fff'
+            }
+        };
+
+        /* ==========================================================
+           ÁLLAPOT
+           ========================================================== */
         const canvas = document.getElementById('matrix');
         const ctx = canvas.getContext('2d');
 
-        const FRAME_MS = 60;          // ~16 kép/mp, mint az eredetiben
         let width, height, dpr;
-        let fontSize, columns, offsetX, drops;
+        let fontSize, columns, offsetX;
+        let drops = [];
 
+        let lastFrameTime = 0;
+        let resizeTimer;
+
+        /* ==========================================================
+           SEGÉDFÜGGVÉNYEK
+           ========================================================== */
+        function getDpr() {
+            return Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr);
+        }
+
+        function randomChar() {
+            return CONFIG.chars[Math.floor(Math.random() * CONFIG.chars.length)];
+        }
+
+        function pickColor() {
+            const r = Math.random();
+            if (r > 0.95) return CONFIG.colors.white;
+            if (r > 0.90) return CONFIG.colors.light;
+            return CONFIG.colors.normal;
+        }
+
+        /* ==========================================================
+           INICIALIZÁLÁS
+           ========================================================== */
         function setup() {
-            // Max. 2x: éles marad, de nem terheli túl a 4K-s táblagépet / tükrözést
-            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            dpr = getDpr();
             width = window.innerWidth;
             height = window.innerHeight;
 
@@ -48,48 +102,51 @@
             canvas.height = Math.round(height * dpr);
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-            // A betűméret a kijelző kisebbik oldalához igazodik,
-            // így minden méreten hasonló a sűrűség (14–26 px között)
-            fontSize = Math.max(14, Math.min(26, Math.round(Math.min(width, height) / 48)));
+            // Betűméret a kisebbik oldalhoz igazítva (minden méreten hasonló sűrűség)
+            fontSize = Math.max(
+                CONFIG.minFont,
+                Math.min(CONFIG.maxFont, Math.round(Math.min(width, height) / CONFIG.fontDivisor))
+            );
 
             columns = Math.floor(width / fontSize);
-            // A maradék pixeleket elosztjuk bal és jobb oldalra → szimmetrikus,
-            // tükrözve is ugyanúgy néz ki
+
+            // A maradék pixelek bal és jobb oldalra oszlanak → szimmetrikus kép
             offsetX = (width - columns * fontSize) / 2;
 
-            // Véletlenszerű kezdőpozíció, hogy ne egyszerre induljon minden oszlop
-            drops = Array.from({ length: columns }, () => -Math.floor(Math.random() * (height / fontSize)));
+            // Véletlenszerű (negatív) kezdőpozíció: az oszlopok nem egyszerre indulnak
+            const rows = height / fontSize;
+            drops = Array.from({ length: columns }, () => -Math.floor(Math.random() * rows));
 
-            ctx.fillStyle = '#000';
+            // Háttér és betűtípus (a canvas átméretezése törli, ezért újra be kell állítani)
+            ctx.fillStyle = CONFIG.colors.background;
             ctx.fillRect(0, 0, width, height);
             ctx.font = fontSize + 'px monospace';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
         }
 
+        /* ==========================================================
+           RAJZOLÁS
+           ========================================================== */
         function draw() {
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
+            // Halványítás: ettől lesz csóvája a lehulló karaktereknek
+            ctx.fillStyle = CONFIG.colors.fade;
             ctx.fillRect(0, 0, width, height);
 
             for (let i = 0; i < drops.length; i++) {
-                if (drops[i] >= 0) {
-                    const text = Math.random() > 0.5 ? '1' : '0';
+                const row = drops[i];
+
+                // Csak a látható (nem negatív) pozíciókat rajzoljuk
+                if (row >= 0) {
                     const x = offsetX + i * fontSize + fontSize / 2;
-                    const y = drops[i] * fontSize;
+                    const y = row * fontSize;
 
-                    const brightness = Math.random();
-                    if (brightness > 0.95) {
-                        ctx.fillStyle = '#fff';
-                    } else if (brightness > 0.9) {
-                        ctx.fillStyle = '#cfc';
-                    } else {
-                        ctx.fillStyle = '#0f0';
-                    }
-
-                    ctx.fillText(text, x, y);
+                    ctx.fillStyle = pickColor();
+                    ctx.fillText(randomChar(), x, y);
                 }
 
-                if (drops[i] * fontSize > height && Math.random() > 0.975) {
+                // Ha leért az aljára, egy kis eséllyel újraindul fentről
+                if (row * fontSize > height && Math.random() < CONFIG.resetChance) {
                     drops[i] = 0;
                 }
 
@@ -97,33 +154,43 @@
             }
         }
 
-        // requestAnimationFrame: a böngésző kijelzőhöz igazítja, rejtett fülön megáll
-        let last = 0;
+        /* ==========================================================
+           ANIMÁCIÓS CIKLUS
+           ========================================================== */
+        // requestAnimationFrame: a böngészőhöz igazodik, rejtett fülön megáll
         function loop(now) {
-            if (now - last >= FRAME_MS) {
-                last = now;
+            if (now - lastFrameTime >= CONFIG.frameMs) {
+                lastFrameTime = now;
                 draw();
             }
             requestAnimationFrame(loop);
         }
 
-        // Átméretezés / forgatás: csak ha tényleg változott a méret, és késleltetve
-        let resizeTimer;
+        /* ==========================================================
+           ESEMÉNYEK
+           ========================================================== */
+        // Átméretezés / forgatás: csak valódi méretváltozásnál, késleltetve
         function onResize() {
             clearTimeout(resizeTimer);
-            resizeTimer = setTimeout(() => {
-                if (window.innerWidth !== width || window.innerHeight !== height ||
-                    Math.min(window.devicePixelRatio || 1, 2) !== dpr) {
-                    setup();
-                }
-            }, 150);
+            resizeTimer = setTimeout(function () {
+                const changed =
+                    window.innerWidth !== width ||
+                    window.innerHeight !== height ||
+                    getDpr() !== dpr;
+
+                if (changed) setup();
+            }, CONFIG.resizeDelayMs);
         }
 
         window.addEventListener('resize', onResize);
         window.addEventListener('orientationchange', onResize);
 
+        /* ==========================================================
+           INDÍTÁS
+           ========================================================== */
         setup();
         requestAnimationFrame(loop);
     </script>
 </body>
+
 </html>
