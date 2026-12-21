@@ -1,11 +1,14 @@
 <!DOCTYPE html>
 <html lang="hu">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>HUN ASTRONAUT</title>
+
     <style>
-        body, html {
+        body,
+        html {
             margin: 0;
             padding: 0;
             width: 100%;
@@ -13,6 +16,7 @@
             overflow: hidden;
             background: black;
         }
+
         #gameCanvas {
             display: block;
             background-color: black;
@@ -21,36 +25,98 @@
             touch-action: none;
             user-select: none;
             -webkit-user-select: none;
+            -webkit-touch-callout: none;
             -webkit-tap-highlight-color: transparent;
         }
     </style>
 </head>
+
 <body>
     <canvas id="gameCanvas"></canvas>
 
     <script>
+        'use strict';
+
+        /* ==========================================================
+         * 1. ALAPBEÁLLÍTÁSOK
+         * ========================================================== */
+
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
         const TAU = Math.PI * 2;
 
-        let W = 0, H = 0, DPR = 1;
-        let S = 1; // az űrhajós és a csillagok méretezési szorzója
+        // Csillagok beállításai
+        const STAR_MIN_COUNT = 40;
+        const STAR_MAX_COUNT = 150;
+        const STAR_AREA_PER_STAR = 25000;   // ennyi képpontonként jut egy csillag
+        const STAR_SPEED_FACTOR = 36;       // képpont / másodperc
 
-        // Astronaut: pozíció 0..1 arányban tárolva, így átméretezésnél jó helyen marad
-        const astronaut = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5, rotation: 0, isMoving: false };
+        // Űrhajós mozgásának beállításai (az eredeti 20 ms-os lépésre számolva)
+        const MOVE_TICK_SECONDS = 0.02;
+        const MOVE_EASING = 0.95;           // lépésenként a hátralévő táv 5%-át teszi meg
+        const MOVE_SPIN_PER_TICK = 0.1;     // forgás radiánban lépésenként
+        const MOVE_STOP_DISTANCE = 5;       // ennyi képpontnál megáll
+
+        // Állapotok
+        let W = 0;                          // vászon szélessége
+        let H = 0;                          // vászon magassága
+        let DPR = 1;                        // képpontsűrűség
+        let S = 1;                          // az űrhajós és a csillagok méretezési szorzója
+
+        // Űrhajós: a pozíció 0..1 arányban tárolva, így átméretezésnél jó helyen marad
+        const astronaut = {
+            x: 0.5,
+            y: 0.5,
+            tx: 0.5,
+            ty: 0.5,
+            rotation: 0,
+            isMoving: false
+        };
 
         const stars = [];
 
-        function margin() { return 30 * S; }
+
+        /* ==========================================================
+         * 2. SEGÉDFÜGGVÉNYEK
+         * ========================================================== */
+
+        // Az űrhajós távolsága a képernyő szélétől
+        function margin() {
+            return 30 * S;
+        }
+
+        // Érték korlátozása két határ közé
+        function clamp(value, min, max) {
+            return Math.min(max, Math.max(min, value));
+        }
+
+        // Új csillag létrehozása
+        function createStar() {
+            return {
+                x: Math.random(),
+                y: Math.random(),
+                size: Math.floor(Math.random() * 5) + 1,
+                speed: (Math.random() * 0.5 + 0.1) * STAR_SPEED_FACTOR,
+                brightness: Math.random() * 0.5 + 0.5
+            };
+        }
+
+
+        /* ==========================================================
+         * 3. ÁTMÉRETEZÉS
+         * ========================================================== */
 
         function resizeCanvas() {
             DPR = Math.min(window.devicePixelRatio || 1, 3);
             W = window.innerWidth;
             H = window.innerHeight;
+
             canvas.width = Math.round(W * DPR);
             canvas.height = Math.round(H * DPR);
             canvas.style.width = W + 'px';
             canvas.style.height = H + 'px';
+
+            // A vászonméret módosítása törli a rajzolási beállításokat, ezért újra be kell állítani
             ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
             ctx.imageSmoothingEnabled = false;
 
@@ -58,37 +124,34 @@
             S = Math.max(1, Math.round(Math.min(W, H) / 800 * 2) / 2);
 
             // Csillagok száma a felülettel arányos
-            const count = Math.max(40, Math.min(150, Math.round(W * H / 25000)));
+            const count = clamp(Math.round(W * H / STAR_AREA_PER_STAR), STAR_MIN_COUNT, STAR_MAX_COUNT);
             while (stars.length < count) {
-                stars.push({
-                    x: Math.random(),
-                    y: Math.random(),
-                    size: Math.floor(Math.random() * 5) + 1,
-                    speed: (Math.random() * 0.5 + 0.1) * 36,  // pixel / másodperc, ablakmérettől független
-                    brightness: Math.random() * 0.5 + 0.5
-                });
+                stars.push(createStar());
             }
             stars.length = count;
 
             // Az űrhajós maradjon a képernyőn
-            const mx = margin() / W, my = margin() / H;
-            astronaut.x = Math.min(1 - mx, Math.max(mx, astronaut.x));
-            astronaut.y = Math.min(1 - my, Math.max(my, astronaut.y));
-            astronaut.tx = Math.min(1 - mx, Math.max(mx, astronaut.tx));
-            astronaut.ty = Math.min(1 - my, Math.max(my, astronaut.ty));
+            const mx = margin() / W;
+            const my = margin() / H;
+            astronaut.x = clamp(astronaut.x, mx, 1 - mx);
+            astronaut.y = clamp(astronaut.y, my, 1 - my);
+            astronaut.tx = clamp(astronaut.tx, mx, 1 - mx);
+            astronaut.ty = clamp(astronaut.ty, my, 1 - my);
         }
-        resizeCanvas();
-        window.addEventListener('resize', resizeCanvas);
-        window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 150));
 
-        // Draw Astronaut (8-bit style) - az eredeti rajz, változatlan arányokkal
+
+        /* ==========================================================
+         * 4. RAJZOLÁS
+         * ========================================================== */
+
+        // Űrhajós rajzolása (8 bites stílus)
         function drawAstronaut() {
             ctx.save();
             ctx.translate(Math.round(astronaut.x * W), Math.round(astronaut.y * H));
             ctx.scale(S, S);
             ctx.rotate(astronaut.rotation);
 
-            // Body - Hungarian flag (3 equal stripes)
+            // Test - magyar zászló (3 egyenlő sáv)
             ctx.fillStyle = '#FF0000';
             ctx.fillRect(-10, -5, 20, 6.5);
 
@@ -98,59 +161,76 @@
             ctx.fillStyle = '#00FF00';
             ctx.fillRect(-10, 8, 20, 6.5);
 
-            // Helmet
+            // Sisak
             ctx.fillStyle = 'white';
             ctx.fillRect(-15, -25, 30, 20);
+
             ctx.fillStyle = '#808080';
             ctx.fillRect(-10, -20, 20, 10);
 
-            // Arms
+            // Karok
             ctx.fillStyle = 'white';
             ctx.fillRect(-25, -10, 10, 10);
             ctx.fillRect(15, -10, 10, 10);
 
-            // Legs
-            ctx.fillStyle = 'white';
+            // Lábak
             ctx.fillRect(-15, 15, 8, 10);
             ctx.fillRect(7, 15, 8, 10);
 
             ctx.restore();
         }
 
-        // Move Astronaut: az eredeti lebegés - a sebesség a céltól való távolsággal arányos,
-        // ezért minden alkalommal más sebességgel és más távolságra lebeg
-        function moveAstronaut() {
-            if (!astronaut.isMoving) {
-                astronaut.isMoving = true;
-                const m = 50 * S;
-                astronaut.tx = (m + Math.random() * Math.max(1, W - 2 * m)) / W;
-                astronaut.ty = (m + Math.random() * Math.max(1, H - 2 * m)) / H;
-            }
+        // Csillagok rajzolása (8 bites stílus)
+        function drawStars() {
+            stars.forEach(star => {
+                const size = Math.max(1, Math.round(star.size * S));
+
+                ctx.fillStyle = `rgba(255, 255, 255, ${star.brightness})`;
+                ctx.fillRect(Math.floor(star.x * W), Math.floor(star.y * H), size, size);
+            });
         }
 
+
+        /* ==========================================================
+         * 5. FRISSÍTÉS
+         * ========================================================== */
+
+        // Új célpont kijelölése: a lebegés minden alkalommal más távolságra és sebességgel történik
+        function moveAstronaut() {
+            if (astronaut.isMoving) return;
+
+            const m = 50 * S;
+
+            astronaut.isMoving = true;
+            astronaut.tx = clamp((m + Math.random() * Math.max(1, W - 2 * m)) / W, 0, 1);
+            astronaut.ty = clamp((m + Math.random() * Math.max(1, H - 2 * m)) / H, 0, 1);
+        }
+
+        // Az űrhajós léptetése a cél felé (a sebesség a céltól való távolsággal arányos)
         function updateAstronaut(dt) {
             if (!astronaut.isMoving) return;
-            // az eredeti: 20 ms-onként 5% a hátralévő távolságból, 0.1 rad forgás
-            const ticks = dt / 0.02;
-            const k = 1 - Math.pow(0.95, ticks);
+
+            const ticks = dt / MOVE_TICK_SECONDS;
+            const k = 1 - Math.pow(MOVE_EASING, ticks);
             const dx = (astronaut.tx - astronaut.x) * W;
             const dy = (astronaut.ty - astronaut.y) * H;
             const distance = Math.sqrt(dx * dx + dy * dy);
 
-            if (distance > 5) {
+            if (distance > MOVE_STOP_DISTANCE) {
                 astronaut.x += (astronaut.tx - astronaut.x) * k;
                 astronaut.y += (astronaut.ty - astronaut.y) * k;
-                astronaut.rotation += 0.1 * ticks;
+                astronaut.rotation = (astronaut.rotation + MOVE_SPIN_PER_TICK * ticks) % TAU;
             } else {
                 astronaut.isMoving = false;
                 astronaut.rotation = 0;
             }
         }
 
-        // Update stars
+        // Csillagok léptetése
         function updateStars(dt) {
             stars.forEach(star => {
                 star.x += star.speed * dt / W;
+
                 if (star.x > 1) {
                     star.x = 0;
                     star.y = Math.random();
@@ -158,34 +238,42 @@
             });
         }
 
-        // Draw 8-bit style stars
-        function drawStars() {
-            stars.forEach(star => {
-                ctx.fillStyle = `rgba(255, 255, 255, ${star.brightness})`;
-                const size = Math.max(1, Math.round(star.size * S));
-                ctx.fillRect(Math.floor(star.x * W), Math.floor(star.y * H), size, size);
-            });
-        }
 
-        // Game loop (idő-alapú: minden kijelzőn és tükrözéskor is ugyanolyan gyors)
-        let last = performance.now();
+        /* ==========================================================
+         * 6. JÁTÉKCIKLUS (idő-alapú: minden kijelzőn ugyanolyan gyors)
+         * ========================================================== */
+
+        let last = 0;
+
         function gameLoop(now) {
-            const dt = Math.min((now - last) / 1000, 0.05);
+            // Az első képkockánál nincs előző időpont, ezért dt = 0
+            const dt = last ? clamp((now - last) / 1000, 0, 0.05) : 0;
             last = now;
 
             ctx.clearRect(0, 0, W, H);
+
             updateStars(dt);
             updateAstronaut(dt);
+
             drawStars();
             drawAstronaut();
+
             requestAnimationFrame(gameLoop);
         }
 
-        // Start game
-        requestAnimationFrame(gameLoop);
 
-        // Click / touch
+        /* ==========================================================
+         * 7. INDÍTÁS ÉS ESEMÉNYEK
+         * ========================================================== */
+
+        resizeCanvas();
+
+        window.addEventListener('resize', resizeCanvas);
+        window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 150));
         canvas.addEventListener('pointerdown', moveAstronaut);
+
+        requestAnimationFrame(gameLoop);
     </script>
 </body>
+
 </html>
