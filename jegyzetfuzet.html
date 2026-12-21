@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="hu">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JEGYZETFÜZET</title>
+
+    <style>
+        /* ---------- Alaphelyzet ---------- */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* ---------- Oldal ---------- */
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+            font-size: 14px;
+            overflow: hidden;
+        }
+
+        /* ---------- Szövegmező ---------- */
+        textarea {
+            display: block;
+            width: 100%;
+            height: 100%;
+            padding: 16px;
+            background-color: #000000;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+            font-size: 14px;
+            line-height: 1.5;
+            border: none;
+            outline: none;
+            resize: none;
+        }
+    </style>
+</head>
+
+<body>
+    <textarea
+        id="jegyzet"
+        lang="hu"
+        spellcheck="true"
+        aria-label="Jegyzet"
+        autofocus
+    ></textarea>
+</body>
+
+</html>
