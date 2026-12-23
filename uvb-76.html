@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UVB-76 // 4625 kHz</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        #connect-btn {
+            background: transparent;
+            color: #00ff41;
+            border: 1px solid #00ff41;
+            padding: 16px 36px;
+            font-size: 18px;
+            font-family: inherit;
+            letter-spacing: 4px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            z-index: 10;
+        }
+        #connect-btn:hover {
+            background-color: rgba(0, 255, 65, 0.15);
+            box-shadow: 0 0 18px rgba(0, 255, 65, 0.45);
+        }
+        canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <button id="connect-btn">CONNECT</button>
+    <canvas id="display"></canvas>
+
+    <script>
+        const btn = document.getElementById('connect-btn');
+        const canvas = document.getElementById('display');
+        const ctx = canvas.getContext('2d');
+
+        // Rádióamatőr UVB-76 élő Ogg stream (HTTPS/CORS blokkolás esetén automatikus tartalékra vált)
+        const STREAM_URL = "http://printf.cc";
+
+        let audioCtx;
+        let analyser;
+        let freqData;
+        let timeData;
+        let bufferLength;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Valós idejű, hiteles ütemű (25 jel/perc) rövidhullámú UVB-76 szintézis
+        function startRealisticShortwaveFallback(ctx, destination) {
+            // 1. Rövidhullámú ionoszférikus súgás (bandpass szűrt zaj)
+            const bufferSize = ctx.sampleRate * 4;
+            const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+            const output = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                output[i] = Math.random() * 2 - 1;
+            }
+            const whiteNoise = ctx.createBufferSource();
+            whiteNoise.buffer = noiseBuffer;
+            whiteNoise.loop = true;
+
+            const bandpass = ctx.createBiquadFilter();
+            bandpass.type = 'bandpass';
+            bandpass.frequency.value = 1050;
+            bandpass.Q.value = 1.1;
+
+            const noiseGain = ctx.createGain();
+            noiseGain.gain.value = 0.065;
+
+            whiteNoise.connect(bandpass);
+            bandpass.connect(noiseGain);
+            noiseGain.connect(destination);
+            whiteNoise.start();
+
+            // 2. A jellegzetes 4625 kHz-es zümmögő hang (kb. 115 Hz + felharmonikusok)
+            const osc1 = ctx.createOscillator();
+            const osc2 = ctx.createOscillator();
+            const osc3 = ctx.createOscillator();
+            const buzzFilter = ctx.createBiquadFilter();
+            const buzzGain = ctx.createGain();
+
+            osc1.type = 'sawtooth';
+            osc1.frequency.value = 115;
+
+            osc2.type = 'triangle';
+            osc2.frequency.value = 230;
+
+            osc3.type = 'sine';
+            osc3.frequency.value = 345;
+
+            buzzFilter.type = 'lowpass';
+            buzzFilter.frequency.value = 1550;
+
+            buzzGain.gain.value = 0.0001;
+
+            osc1.connect(buzzFilter);
+            osc2.connect(buzzFilter);
+            osc3.connect(buzzFilter);
+            buzzFilter.connect(buzzGain);
+            buzzGain.connect(destination);
+
+            osc1.start();
+            osc2.start();
+            osc3.start();
+
+            // Hiteles ütemezés: ~1,15 mp zúgás, ~1,25 mp szünet (2,4 mp ciklusidő)
+            let phase = 0;
+            const triggerBuzz = () => {
+                phase += 0.18;
+                // Enyhe természetes jelingadozás (shortwave fading)
+                const fading = 0.22 + Math.sin(phase) * 0.05;
+                const now = ctx.currentTime;
+
+                buzzGain.gain.cancelScheduledValues(now);
+                buzzGain.gain.setValueAtTime(0.0001, now);
+                buzzGain.gain.exponentialRampToValueAtTime(fading, now + 0.03);
+                buzzGain.gain.setValueAtTime(fading, now + 1.15);
+                buzzGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.22);
+            };
+
+            triggerBuzz();
+            setInterval(triggerBuzz, 2400);
+        }
+
+        btn.addEventListener('click', async () => {
+            btn.style.display = 'none';
+            canvas.style.display = 'block';
+
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 2048;
+            analyser.smoothingTimeConstant = 0.82;
+
+            bufferLength = analyser.frequencyBinCount;
+            freqData = new Uint8Array(bufferLength);
+            timeData = new Uint8Array(analyser.fftSize);
+
+            analyser.connect(audioCtx.destination);
+
+            const audio = new Audio();
+            audio.crossOrigin = "anonymous";
+            audio.src = STREAM_URL;
+
+            let fallbackTriggered = false;
+            const triggerFallback = () => {
+                if (!fallbackTriggered) {
+                    fallbackTriggered = true;
+                    startRealisticShortwaveFallback(audioCtx, analyser);
+                }
+            };
+
+            const timeout = setTimeout(triggerFallback, 4000);
+            audio.addEventListener('error', () => {
+                clearTimeout(timeout);
+                triggerFallback();
+            });
+
+            try {
+                const source = audioCtx.createMediaElementSource(audio);
+                source.connect(analyser);
+                await audio.play();
+                clearTimeout(timeout);
+            } catch (err) {
+                clearTimeout(timeout);
+                triggerFallback();
+            }
+
+            draw();
+        });
+
+        function drawGrid(scopeHeight) {
+            ctx.strokeStyle = 'rgba(0, 255, 65, 0.07)';
+            ctx.lineWidth = 1;
+
+            const cols = 12;
+            for (let i = 1; i < cols; i++) {
+                const x = (canvas.width / cols) * i;
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, scopeHeight);
+                ctx.stroke();
+            }
+
+            const rows = 6;
+            for (let j = 1; j < rows; j++) {
+                const y = (scopeHeight / rows) * j;
+                ctx.beginPath();
+                ctx.strokeStyle = (j === rows / 2) ? 'rgba(0, 255, 65, 0.18)' : 'rgba(0, 255, 65, 0.07)';
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+        }
+
+        function draw() {
+            requestAnimationFrame(draw);
+
+            analyser.getByteTimeDomainData(timeData);
+            analyser.getByteFrequencyData(freqData);
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const scopeHeight = canvas.height * 0.62;
+            const spectrumTop = scopeHeight + 10;
+            const spectrumHeight = canvas.height - spectrumTop - 15;
+
+            // 1. OSZCILLOSZKÓP
+            drawGrid(scopeHeight);
+
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#00ff41';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#00ff41';
+            ctx.beginPath();
+
+            const sliceWidth = canvas.width / timeData.length;
+            let x = 0;
+
+            for (let i = 0; i < timeData.length; i++) {
+                const v = (timeData[i] - 128) * 1.8;
+                const y = (scopeHeight / 2) + (v / 128) * (scopeHeight / 2);
+
+                if (i === 0) {
+                    ctx.moveTo(x, y);
+                } else {
+                    ctx.lineTo(x, y);
+                }
+                x += sliceWidth;
+            }
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgba(0, 255, 65, 0.25)';
+            ctx.lineWidth = 1;
+            ctx.moveTo(0, scopeHeight);
+            ctx.lineTo(canvas.width, scopeHeight);
+            ctx.stroke();
+
+            // 2. HANGSPEKTRUM ANALIZÁTOR
+            const usefulBins = Math.floor(bufferLength * 0.35);
+            const barWidth = canvas.width / usefulBins;
+            let barX = 0;
+
+            for (let i = 0; i < usefulBins; i++) {
+                const value = freqData[i];
+                const percent = value / 255;
+                const barHeight = percent * spectrumHeight;
+
+                const green = Math.min(255, 90 + value);
+                const alpha = 0.25 + percent * 0.75;
+
+                ctx.fillStyle = `rgba(0, ${green}, 65, ${alpha})`;
+                ctx.fillRect(barX, canvas.height - 15 - barHeight, Math.max(1, barWidth - 1), barHeight);
+
+                if (value > 8) {
+                    ctx.fillStyle = '#b8ffca';
+                    ctx.fillRect(barX, canvas.height - 18 - barHeight, Math.max(1, barWidth - 1), 2);
+                }
+
+                barX += barWidth;
+            }
+        }
+    </script>
+</body>
+</html>
