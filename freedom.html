@@ -162,28 +162,32 @@
       </p>
     </noscript>
     <script>
-      // Hibaüzenet, ha a játék nem tud elindulni (nincs internet a three.js-hez, nincs WebGL, túl régi böngésző)
-      window.freedomFail = function (text) {
+      // Hibaüzenet, ha a játék nem tud elindulni (nincs internet a three.js-hez, nincs WebGL, túl régi
+      // böngésző)
+      window.gameFail = function (text) {
         const box = document.getElementById('fail');
         box.textContent = text;
         box.hidden = false;
       };
     </script>
     <script nomodule>
-      window.freedomFail('Ez a böngésző túl régi a játékhoz. Frissítsd, vagy használj újabb böngészőt.');
+      window.gameFail('Ez a böngésző túl régi a játékhoz. Frissítsd, vagy használj újabb böngészőt.');
     </script>
     <script
       type="module"
       onerror="
-        window.freedomFail(
-          'A játékhoz szükséges three.js nem töltődött be. Ellenőrizd az internetkapcsolatot, majd töltsd újra az oldalt.',
+        window.gameFail(
+          'A játékhoz szükséges three.js nem töltődött be. Ellenőrizd az internetkapcsolatot, majd töltsd ' +
+            'újra az oldalt.',
         )
       "
     >
       import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
-      // FREEDOM – Minecraft-hű voxelvilág: valódi blokkrács, lapokénti árnyalás, sarokárnyék (smooth lighting),
-      // lombkorona alatti félhomály, tölgy, nyír, lucfenyő, óriás luc, sötét tölgy, akác, nyárfa, erdei fenyő, tavi fűz, virágos rétek, magas fű, virágok, tavak, felhők, madarak, csillagok, nap és hold (valódi égi hely, kelte/nyugta és fázis).
+      // FREEDOM – Minecraft-hű voxelvilág: valódi blokkrács, lapokénti árnyalás, sarokárnyék (smooth
+      // lighting), lombkorona alatti félhomály, tölgy, nyír, lucfenyő, óriás luc, sötét tölgy, akác, nyárfa,
+      // erdei fenyő, tavi fűz, virágos rétek, magas fű, virágok, tavak, felhők, madarak, csillagok, nap és
+      // hold (valódi égi hely, kelte/nyugta és fázis).
       THREE.ColorManagement.enabled = false; // a Minecraft is "nyers" színekkel számol
       const COARSE = matchMedia('(pointer:coarse)').matches;
       const VIEW = COARSE ? 4 : 6; // látótávolság chunkokban
@@ -204,8 +208,9 @@
           powerPreference: 'high-performance',
         });
       } catch (err) {
-        window.freedomFail(
-          'A böngésző nem tudta elindítani a WebGL-t, ezért a játék nem fut. Kapcsold be a hardveres gyorsítást, vagy használj másik böngészőt.',
+        window.gameFail(
+          'A böngésző nem tudta elindítani a WebGL-t, ezért a játék nem fut. Kapcsold be a hardveres ' +
+            'gyorsítást, vagy használj másik böngészőt.',
         );
         throw err;
       }
@@ -772,7 +777,7 @@
       // Mipmap: a távoli mintákhoz kicsinyített változatok. Az átlátszó pontok nem keverednek a színbe,
       // és a lomb, fű, nád nem fogy el a távolban (35% fedettségtől a pont látható marad).
       atlas.mipmaps = [atlasCanvas];
-      for (let src = atlasCanvas; src.width > 1; ) {
+      for (let src = atlasCanvas; src.width > 1;) {
         const n = src.width / 2,
           c = document.createElement('canvas');
         c.width = n;
@@ -892,7 +897,8 @@
       });
 
       // ---------- terep ----------
-      // Tavak: szabálytalan alakú, lapos aljú gödrök, körülöttük teljesen lapos part (a talajjal egy szintben álló víz).
+      // Tavak: szabálytalan alakú, lapos aljú gödrök, körülöttük teljesen lapos part (a talajjal egy szintben
+      // álló víz).
       // A dombok csak a lapos zónán kívül, fokozatos átmenettel kezdődnek.
       function hillMask(x, z) {
         const t = Math.max(0, Math.min(1, (vnoise(x / 100, z / 100, 530) - 0.5) / 0.22));
@@ -934,7 +940,8 @@
         if (f < 0.42) return false; // ezeken a szakaszokon füves a part
         return e < (2 + 2.6 * vnoise(x / 6, z / 6, 520)) * Math.min(1, (f - 0.42) / 0.12);
       }
-      // A felszín magassága fél blokkos egységekben (hh). Páratlan hh = fél blokk magas "lépcső" (slab) az oszlop tetején.
+      // A felszín magassága fél blokkos egységekben (hh). Páratlan hh = fél blokk magas "lépcső" (slab) az
+      // oszlop tetején.
       function rawHH(x, z) {
         const e = pondE(x, z);
         if (e < 0) return 2 * SEA - 2; // lapos tómeder
@@ -957,7 +964,8 @@
         return ((surfHH(x, z) + 1) >> 1) - 1;
       } // a legfelső blokk indexe
       // ---------- fák, rétek ----------
-      // K_*: erdei fák (rácson, egymástól legalább 3 blokkra), BIG_*: ritka óriások. A rétek fa nélküli, virágos tisztások.
+      // K_*: erdei fák (rácson, egymástól legalább 3 blokkra), BIG_*: ritka óriások. A rétek fa nélküli,
+      // virágos tisztások.
       const K_OAK = 0,
         K_BIRCH = 1,
         K_SPRUCE = 2,
@@ -967,7 +975,8 @@
         K_WILLOW = 6,
         BIG_SPRUCE = 0,
         BIG_DARK = 1;
-      // Rét: szabálytalan alakú nyílt folt. meadowE: távolság a széltől (negatív = a rét belsejében), meadowK: 0 a réten kívül, 1 a rét belsejében.
+      // Rét: szabálytalan alakú nyílt folt. meadowE: távolság a széltől (negatív = a rét belsejében),
+      // meadowK: 0 a réten kívül, 1 a rét belsejében.
       const meadowCache = new Map();
       function meadowAt(a, b) {
         const k = a + ',' + b;
@@ -1027,7 +1036,8 @@
           }
         return !nearBig(x, z);
       }
-      // Ritka óriások saját rácson: óriás luc és sötét tölgy (egy rácscellában legfeljebb kettő, egymás mellett).
+      // Ritka óriások saját rácson: óriás luc és sötét tölgy (egy rácscellában legfeljebb kettő, egymás
+      // mellett).
       const bigCache = new Map();
       function bigCell(gx, gz) {
         const k = gx + ',' + gz;
@@ -1070,7 +1080,8 @@
           bigNear(x, z).some((t) => (x === t.x || x === t.x + 1) && (z === t.z || z === t.z + 1))
         );
       }
-      // Fafaj helye szerint: tavak mellett fűz; a tájegységeken belül (zaj) tölgyes-akácos, nyíres-nyárfás vagy fenyves-lucos vidék.
+      // Fafaj helye szerint: tavak mellett fűz; a tájegységeken belül (zaj) tölgyes-akácos, nyíres-nyárfás
+      // vagy fenyves-lucos vidék.
       function treeKind(x, z) {
         const tn = vnoise(x / 110, z / 110, 310);
         if (hash(x, z, 311) < 0.4 && pondE(x, z) < 14) return K_WILLOW;
@@ -1249,7 +1260,8 @@
             for (let y = h + 1; y <= SEA; y++) B[at(lx, y, lz)] = WATER;
           }
         let hiY = maxH + 3; // a kétblokkos növények és a nád tetejéig
-        // lomb legalacsonyabb szintje: közvetlenül a karakter (BODY = 1,8 m) feje fölött, a lábnyom alatti és a szomszédos oszlopok legmagasabb talajához mérve, így a lomb alatt sehol sem lehet elakadni
+        // lomb legalacsonyabb szintje: közvetlenül a karakter (BODY = 1,8 m) feje fölött, a lábnyom alatti és
+        // a szomszédos oszlopok legmagasabb talajához mérve, így a lomb alatt sehol sem lehet elakadni
         const leafMin = (lx, lz) => {
           const i = lz * SZ + lx;
           if (!lim[i]) {
@@ -1284,7 +1296,8 @@
             if (y > hiY) hiY = y;
           }
         };
-        // fák: közös segédek. disc: kerek lombréteg (c=.5: 2x2-es törzs közepére), trunk: törzs a talajtól az abszolút `top` szintig
+        // fák: közös segédek. disc: kerek lombréteg (c=.5: 2x2-es törzs közepére), trunk: törzs a talajtól az
+        // abszolút `top` szintig
         const disc = (px, pz, y, R, leaf, c = 0) => {
           const n = Math.ceil(R);
           for (let dx = -n; dx <= n + (c ? 1 : 0); dx++)
@@ -1372,7 +1385,7 @@
                   dx = Math.round(Math.cos(a) * 3),
                   dz = Math.round(Math.sin(a) * 3),
                   y = b + tH - 5 + Math.floor(r(52 + q) * 2);
-                for (let px = 0, pz = 0; px !== dx || pz !== dz; ) {
+                for (let px = 0, pz = 0; px !== dx || pz !== dz;) {
                   if (Math.abs(dx - px) >= Math.abs(dz - pz)) px += Math.sign(dx - px);
                   else pz += Math.sign(dz - pz);
                   if (px !== dx || pz !== dz) put(ox + px, y, oz + pz, SPRUCELOG, true);
@@ -1381,7 +1394,8 @@
               }
             trunk(ox, oz, 1, b + tH, SPRUCELOG);
           } else {
-            // tavi fűz: rövid törzs, kupolás korona, a szélén lelógó indák (a lomb alja a testmagasság felett megáll)
+            // tavi fűz: rövid törzs, kupolás korona, a szélén lelógó indák (a lomb alja a testmagasság felett
+            // megáll)
             const tH = 5 + Math.floor(r(54) * 3),
               top = b + tH - 1;
             crown(ox, oz, top, [2.6, 3.4, 3.2, 2.2, 1.2], WILLOWLEAF);
@@ -1465,8 +1479,10 @@
               conifer = tn > 0.55 && m < 0.5;
             const pD = conifer ? 0.012 + 0.03 * fz : 0.004 + 0.07 * m, // kétblokkos: nagy páfrány / magas fű
               pG = 0.17 + 0.16 * m, // fűcsomó (a réten dúsabb)
-              pF = (0.004 + 0.04 * ss(0.55, 0.75, vnoise(wx / 16, wz / 16, 630))) * (1 - m) + 0.17 * m, // virág: a réten szőnyeg, máshol foltokban
-              pS = (conifer ? 0.004 + 0.014 * fz : 0.003 + 0.012 * fz) * (1 - ss(0.2, 0.6, m)), // erdei aljnövény: áfonya / gyöngyvirág (a rét belsejében nincs)
+              // virág: a réten szőnyeg, máshol foltokban
+              pF = (0.004 + 0.04 * ss(0.55, 0.75, vnoise(wx / 16, wz / 16, 630))) * (1 - m) + 0.17 * m,
+              // erdei aljnövény: áfonya / gyöngyvirág (a rét belsejében nincs)
+              pS = (conifer ? 0.004 + 0.014 * fz : 0.003 + 0.012 * fz) * (1 - ss(0.2, 0.6, m)),
               pM = (0.0007 + 0.005 * fz) * (1 - ss(0.2, 0.6, m)); // gomba: az erdők mélyén
             let pl = 0;
             if (r < pD) pl = conifer ? DFERNLO : DGRASSLO;
@@ -1513,7 +1529,8 @@
         const O = newBuf(),
           C = newBuf(),
           Wb = newBuf();
-        // a háló csúcsai a chunk saját origójához képest vannak: nagy távolságon sem romlik a lebegőpontos pontosság, és a hajszálnyi átfedés megmarad
+        // a háló csúcsai a chunk saját origójához képest vannak: nagy távolságon sem romlik a lebegőpontos
+        // pontosság, és a hajszálnyi átfedés megmarad
         const OX = cx * CHUNK,
           OZ = cz * CHUNK;
         const blk = (lx, y, lz) => (y < 0 ? STONE : y >= H ? AIR : B[at(lx, y, lz)]),
@@ -1530,7 +1547,8 @@
               if (isPlant(b)) {
                 // keresztsíkos növény
                 let by = y - 1;
-                while (isPlant(blk(lx, by, lz))) by--; // a kétblokkos növény felső fele is a talaj szintjéhez igazodik
+                // a kétblokkos növény felső fele is a talaj szintjéhez igazodik
+                while (isPlant(blk(lx, by, lz))) by--;
                 const br = BR[L[at(lx, y, lz)]],
                   tu = TILEUV[PT[b]],
                   dy = isSlab(blk(lx, by, lz)) ? -0.5 : 0,
@@ -1815,6 +1833,8 @@
         t.generateMipmaps = false;
         return t;
       }
+      const LAT = (47.4979 * Math.PI) / 180,
+        LON = 19.0402; // Budapest
       // Minecraft-stílus: szögletes Nap és Hold
       const sunCanvas = document.createElement('canvas'),
         moonCanvas = document.createElement('canvas');
@@ -1859,6 +1879,8 @@
           }
         moonTex.needsUpdate = true;
       }
+      const horizon = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); // a láthatár vágósíkja
+      renderer.localClippingEnabled = true;
       const discMat = (map, blending) =>
         new THREE.MeshBasicMaterial({
           map,
@@ -1866,6 +1888,7 @@
           fog: false,
           depthWrite: false,
           depthTest: false,
+          clippingPlanes: [horizon],
         });
       const sunMat = discMat(pixTex(sunCanvas), THREE.NormalBlending),
         moonMat = discMat(moonTex, THREE.AdditiveBlending);
@@ -1905,7 +1928,8 @@
         starGeo.setAttribute('color', new THREE.BufferAttribute(cc, 3));
       }
       const starSize = () => 2.2 * Math.min(devicePixelRatio || 1, COARSE ? 1.5 : 2);
-      // Összeadó keverés, de nem "transparent": az átlátszatlan listában, az égkupola után és a Nap/Hold (és a táj) előtt rajzolódik,
+      // Összeadó keverés, de nem "transparent": az átlátszatlan listában, az égkupola után és a Nap/Hold (és
+      // a táj) előtt rajzolódik,
       // így a Nap és a Hold korongja, a táj és a felhők helyesen takarja a csillagokat.
       const starMat = new THREE.PointsMaterial({
         size: starSize(),
@@ -1921,7 +1945,7 @@
         starPts = new THREE.Points(starGeo, starMat);
       starPts.frustumCulled = false;
       starPts.renderOrder = -9.5; // az égkupola (-10) és a Nap/Hold (-9) között
-      starTilt.rotation.x = 0.742;
+      starTilt.rotation.x = Math.PI / 2 - LAT;
       starTilt.add(starPts);
       scene.add(starTilt); // az égtengely Budapestnél kb. 47,5 fokra áll
 
@@ -2100,96 +2124,91 @@
         });
       }
 
-      const RAD = Math.PI / 180,
-        LAT = 47.4979 * RAD,
-        LON = 19.0402,
-        OBL = 23.4397 * RAD,
-        SUN_H0 = -0.833 * RAD, // a Nap kelte/nyugta határmagassága (a fénytörés és a korong pereme)
-        MOON_H0 = 0.125 * RAD; // Budapest, az ekliptika dőlése, a Hold kelte/nyugta határmagassága (a parallaxis és a fénytörés együtt)
-      // A Nap deklinációja és az időegyenlet (perc) az év törtrésze alapján (g: radián, NOAA-közelítés)
-      function sunTerms(g) {
-        return {
-          eq:
-            229.18 *
-            (0.000075 +
-              0.001868 * Math.cos(g) -
-              0.032077 * Math.sin(g) -
-              0.014615 * Math.cos(2 * g) -
-              0.040849 * Math.sin(2 * g)),
-          dec:
-            0.006918 -
-            0.399912 * Math.cos(g) +
-            0.070257 * Math.sin(g) -
-            0.006758 * Math.cos(2 * g) +
-            0.000907 * Math.sin(2 * g) -
-            0.002697 * Math.cos(3 * g) +
-            0.00148 * Math.sin(3 * g),
-        };
+      // ---------- nappal és éjszaka: budapesti Nap és Hold ----------
+      // Az időt a készülék órája adja (UTC), így a nyári/téli időszámítás nem tolja el az égitesteket.
+      // A Nap és a Hold helye (kelte, nyugta, fázisa) Budapest földrajzi helyéből és a dátumból számolódik.
+      const monthFmt = (() => {
+        try {
+          return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Budapest', month: 'numeric' });
+        } catch {
+          return null;
+        }
+      })();
+      // Régi böngészőben (időzóna-adatbázis nélkül) közép-európai idő; a hónaphoz ez elég pontos.
+      const madridMonth = (ms) => (monthFmt ? +monthFmt.format(ms) : new Date(ms + 36e5).getUTCMonth() + 1);
+      const RAD = Math.PI / 180;
+      const sinD = (a) => Math.sin(a * RAD),
+        cosD = (a) => Math.cos(a * RAD);
+      // Ekliptikai hosszúság és szélesség (fok) -> irány a játék világában: +x nyugat, +y fel, +z észak.
+      function toWorld(lon, lat, d, lst) {
+        const e = 23.4393 - 3.563e-7 * d;
+        const x = cosD(lon) * cosD(lat),
+          y = sinD(lon) * cosD(lat) * cosD(e) - sinD(lat) * sinD(e),
+          z = sinD(lon) * cosD(lat) * sinD(e) + sinD(lat) * cosD(e);
+        const H = lst * RAD - Math.atan2(y, x),
+          dec = Math.asin(z),
+          cd = Math.cos(dec),
+          sl = Math.sin(LAT),
+          cl = Math.cos(LAT);
+        const up = sl * z + cl * cd * Math.cos(H),
+          north = cl * z - sl * cd * Math.cos(H);
+        return new THREE.Vector3(cd * Math.sin(H), up, north);
       }
-      // A Nap látszó helye az adott pillanatban: magasság és azimut (délről nyugat felé mérve), a Holdéval azonos módon
-      function sunPos(ms) {
-        const year0 = Date.UTC(new Date(ms).getUTCFullYear(), 0, 1),
-          { eq, dec } = sunTerms(((2 * Math.PI) / 365) * ((ms - year0) / 864e5 - 0.5)),
-          hang = RAD * ((((ms / 60000) % 1440) + eq + 4 * LON) / 4 - 180); // helyi óraszög
-        return {
-          alt: Math.asin(Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(hang)),
-          az: Math.atan2(Math.sin(hang), Math.cos(hang) * Math.sin(LAT) - Math.tan(dec) * Math.cos(LAT)),
-        };
-      }
-      // Az égi irányok koordinátái: x = nyugat, y = fel, z = észak. A kamera alapból a -z (déli) irányba néz, ilyenkor jobb kéz felé van a nyugat,
-      // így az ég nem tükrözött: a Nap balról (keletről) jobbra (nyugatra) halad, a növekvő Hold jobb oldalán világos.
-      function horDir(alt, az) {
-        return [Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt)];
-      }
-      // A korongot (a valóságosnál sokkal nagyobb) a láthatár közelében lejjebb tartjuk: kelte/nyugta idején (e = 0) a felső pereme éri el a
-      // láthatárt, és innen fokozatosan emelkedik a valódi helyére (a korong két fél szélességénél magasabban már nincs eltolás), nem "ugrik be".
-      function discDir(alt, az, e, half) {
-        return horDir(alt - half * (1 - ss(0, 2 * half, e)), az);
-      }
-      // A Hold pályájából (az ekliptikai hosszúság és szélesség fő periodikus tagjaival) a látszó hely Budapesten (magasság és azimut)
-      // és az elongáció (a Hold és a Nap ekliptikai hosszúságának különbsége: 0 = újhold, fél kör = telihold). A kelte/nyugta pontossága néhány perc.
-      function moonPos(ms) {
-        const d = ms / 864e5 - 10957.5, // napok a J2000 óta
-          L = RAD * (218.3164 + 13.176396 * d),
-          D = RAD * (297.8502 + 12.190749 * d),
-          Sa = RAD * (357.5291 + 0.98560028 * d),
-          M = RAD * (134.9634 + 13.064993 * d),
-          F = RAD * (93.272095 + 13.22935 * d),
-          s = Math.sin,
-          l =
-            L +
-            RAD *
-              (6.288774 * s(M) +
-                1.274027 * s(2 * D - M) +
-                0.658314 * s(2 * D) +
-                0.213618 * s(2 * M) -
-                0.185116 * s(Sa) -
-                0.114332 * s(2 * F) +
-                0.058793 * s(2 * D - 2 * M) +
-                0.057066 * s(2 * D - Sa - M) +
-                0.053322 * s(2 * D + M) +
-                0.045758 * s(2 * D - Sa)),
-          b =
-            RAD *
-            (5.128122 * s(F) +
-              0.280602 * s(M + F) +
-              0.277693 * s(M - F) +
-              0.173237 * s(2 * D - F) +
-              0.055413 * s(2 * D - M + F) +
-              0.046271 * s(2 * D - M - F) +
-              0.032573 * s(2 * D + F) +
-              0.017198 * s(2 * M + F)),
-          ra = Math.atan2(Math.sin(l) * Math.cos(OBL) - Math.tan(b) * Math.sin(OBL), Math.cos(l)),
-          dec = Math.asin(Math.sin(b) * Math.cos(OBL) + Math.cos(b) * Math.sin(OBL) * Math.sin(l)),
-          hang = RAD * (280.46062 + 360.98564737 * d + LON) - ra, // helyi óraszög
-          alt = Math.asin(Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(hang)),
-          az = Math.atan2(Math.sin(hang), Math.cos(hang) * Math.sin(LAT) - Math.tan(dec) * Math.cos(LAT)), // iránya délről nyugat felé mérve
-          Ls = Sa + RAD * (1.9148 * s(Sa) + 0.02 * s(2 * Sa) + 0.0003 * s(3 * Sa) + 102.9372) + Math.PI; // a Nap ekliptikai hosszúsága
-        return {
-          alt,
-          az,
-          elong: (((l - Ls) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI),
-        };
+      // Alacsony pontosságú pályaelemek (P. Schlyter módszere), a Holdnál a fő zavarokkal és parallaxissal.
+      function astro(ms) {
+        const d = ms / 864e5 - 10956;
+        const lst = (((280.46061837 + 360.98564736629 * (ms / 864e5 - 10957.5) + LON) % 360) + 360) % 360;
+        const ws = 282.9404 + 4.70935e-5 * d,
+          es = 0.016709,
+          Ms = 356.047 + 0.9856002585 * d;
+        const Es = Ms + (es / RAD) * sinD(Ms) * (1 + es * cosD(Ms));
+        const sunLon = Math.atan2(Math.sqrt(1 - es * es) * sinD(Es), cosD(Es) - es) / RAD + ws;
+        const N = 125.1228 - 0.0529538083 * d,
+          inc = 5.1454,
+          w = 318.0634 + 0.1643573223 * d,
+          a = 60.2666,
+          em = 0.0549,
+          M = 115.3654 + 13.0649929509 * d;
+        let E = M + (em / RAD) * sinD(M) * (1 + em * cosD(M));
+        for (let i = 0; i < 3; i++) E -= (E - (em / RAD) * sinD(E) - M) / (1 - em * cosD(E));
+        const px = a * (cosD(E) - em),
+          py = a * Math.sqrt(1 - em * em) * sinD(E),
+          u = Math.atan2(py, px) / RAD + w;
+        const hx = cosD(N) * cosD(u) - sinD(N) * sinD(u) * cosD(inc),
+          hy = sinD(N) * cosD(u) + cosD(N) * sinD(u) * cosD(inc);
+        const Lm = M + w + N,
+          D = Lm - Ms - ws,
+          F = Lm - N;
+        const lon =
+          Math.atan2(hy, hx) / RAD -
+          1.274 * sinD(M - 2 * D) +
+          0.658 * sinD(2 * D) -
+          0.186 * sinD(Ms) -
+          0.059 * sinD(2 * M - 2 * D) -
+          0.057 * sinD(M - 2 * D + Ms) +
+          0.053 * sinD(M + 2 * D) +
+          0.046 * sinD(2 * D - Ms) +
+          0.041 * sinD(M - Ms) -
+          0.035 * sinD(D) -
+          0.031 * sinD(M + Ms) -
+          0.015 * sinD(2 * F - 2 * D) +
+          0.011 * sinD(M - 4 * D);
+        const lat =
+          Math.asin(sinD(u) * sinD(inc)) / RAD -
+          0.173 * sinD(F - 2 * D) -
+          0.055 * sinD(M - F - 2 * D) -
+          0.046 * sinD(M + F - 2 * D) +
+          0.033 * sinD(F + 2 * D) +
+          0.017 * sinD(2 * M + F);
+        const dist = Math.hypot(px, py) - 0.58 * cosD(M - 2 * D) - 0.46 * cosD(2 * D);
+        const sun = toWorld(sunLon, 0, d, lst),
+          moon = toWorld(lon, lat, d, lst);
+        // parallaxis: a Holdat a felszínről nézve kissé alacsonyabban látjuk, mint a Föld középpontjából
+        const alt = Math.asin(moon.y),
+          topo = alt - Math.asin(1 / dist) * Math.cos(alt),
+          k = Math.cos(topo) / Math.max(1e-9, Math.cos(alt));
+        moon.set(moon.x * k, Math.sin(topo), moon.z * k);
+        return { sun, moon, lst };
       }
       const L3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
       const DAY = { zen: [0.4706, 0.6549, 1], hor: [0.7529, 0.8471, 1], tint: [1, 1, 1], cloud: [1, 1, 1] };
@@ -2200,10 +2219,11 @@
         cloud: [0.24, 0.3, 0.5],
       }; // éjszaka: kék holdfény, nagyjából a nappali fényerő fele
       const WARM = [0.95, 0.56, 0.3];
-      let moonS = null,
-        lastAstro = -1e12,
-        lastPaint = 0,
+      let lastAstro = -1e12,
+        lastPaint = -1e9,
+        skyNow = null,
         S = { twi: 0, fog: [0, 0, 0], zen: [0, 0, 0], sd: [1, 0, 0] };
+
       function paintSky() {
         const arr = skyGeo.attributes.color.array,
           { fog, zen, twi, sd } = S,
@@ -2234,40 +2254,28 @@
         }
         skyGeo.attributes.color.needsUpdate = true;
       }
+      // A korong a valós helyén marad; a láthatár (a szem magassága) alatti részét vágósík takarja,
+      // ezért kelte/nyugta idején fokozatosan emelkedik be, illetve süllyed le.
+      function placeDisc(mesh, dir, half) {
+        mesh.visible = Math.asin(dir.y) > -1.5 * half; // 1,5: a megdöntött négyzet sarka is elfér
+        mesh.position.copy(dir).multiplyScalar(DISC_R);
+      }
       function updateSky(now, force) {
         const ms = Date.now();
         if (force || Math.abs(ms - lastAstro) > 1000) {
           lastAstro = ms;
-          moonS = moonPos(ms);
-          paintMoon((1 - Math.cos(moonS.elong)) / 2);
+          skyNow = astro(ms);
         }
-        const sp = sunPos(ms),
-          sd = horDir(sp.alt, sp.az);
+        const { sun, moon, lst } = skyNow,
+          sd = [sun.x, sun.y, sun.z];
         // nappal és éjszaka a Nap valódi magassága szerint (szürkület: kb. -5,6 foktól +4 fokig)
-        const dayK = ss(-0.098, 0.07, sd[1]),
+        const dayK = ss(-0.098, 0.07, sun.y),
           twi = 1 - Math.abs(2 * dayK - 1);
-        // nap: a valódi égi helyén (keleten kel, délen át nyugaton nyugszik; az évszaktól függő iránnyal és magassággal)
-        const sunE = sp.alt - SUN_H0,
-          sunVis = sunE > -0.5 * RAD;
-        sunMesh.visible = sunVis;
-        if (sunVis) {
-          const dd = discDir(sp.alt, sp.az, sunE, SUN_HALF);
-          sunMesh.position.set(dd[0], dd[1], dd[2]).multiplyScalar(DISC_R);
-          sunMesh.lookAt(sunGroup.position);
-          const h = ss(0, 0.35, sd[1]);
-          sunMat.color.setRGB(1, 0.72 + 0.28 * h, 0.45 + 0.55 * h);
-        }
-        // hold: a valódi égi helyén és fázisában látszik, a kelte és a nyugta között; a megvilágított oldala a Nap felé néz
-        const moonE = moonS.alt - MOON_H0,
-          moonVis = moonE > -0.5 * RAD;
-        moonMesh.visible = moonVis;
-        if (moonVis) {
-          const md = discDir(moonS.alt, moonS.az, moonE, MOON_HALF);
-          moonMesh.position.set(md[0], md[1], md[2]).multiplyScalar(DISC_R);
-          moonMesh.lookAt(sunGroup.position);
-          const right = new THREE.Vector3(1, 0, 0).applyQuaternion(moonMesh.quaternion);
-          moonMesh.scale.x = right.x * sd[0] + right.y * sd[1] + right.z * sd[2] < 0 ? -1 : 1;
-        }
+        horizon.constant = -camera.position.y;
+        placeDisc(sunMesh, sun, SUN_HALF);
+        const h = ss(0, 0.35, sun.y);
+        sunMat.color.setRGB(1, 0.72 + 0.28 * h, 0.45 + 0.55 * h);
+        placeDisc(moonMesh, moon, MOON_HALF);
         // színek
         const fog = L3(L3(NIGHT.hor, DAY.hor, dayK), WARM, twi * 0.5),
           zen = L3(L3(NIGHT.zen, DAY.zen, dayK), [0.5, 0.35, 0.55], twi * 0.18);
@@ -2283,11 +2291,19 @@
         cloudMat.color.setRGB(ct[0], ct[1] * (1 - 0.12 * twi), ct[2] * (1 - 0.3 * twi));
         starMat.opacity = Math.max(0, Math.min(1, (0.6 - dayK) / 0.5));
         starPts.visible = starMat.opacity > 0.004; // nappal a csillagok ki sem rajzolódnak
-        starPts.rotation.y = -(((ms / 864e5 - 10957.5) * 360.98564736629 + 299.5) % 360) * (Math.PI / 180); // az égbolt keletről nyugatra forog, mint a Nap
+        starPts.rotation.y = -lst * RAD;
         for (const b of birds) b.m.visible = dayK > 0.55; // éjszaka a madarak alszanak
         sky.position.copy(camera.position);
         sunGroup.position.copy(camera.position);
         starTilt.position.copy(camera.position);
+        sunGroup.updateMatrixWorld();
+        sunMesh.lookAt(sunGroup.position);
+        moonMesh.lookAt(sunGroup.position);
+        paintMoon((1 - sun.dot(moon)) / 2);
+        // a Hold fényes (jobb) oldala a Nap felé fordul, dőlésben is
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(moonMesh.quaternion),
+          up = new THREE.Vector3(0, 1, 0).applyQuaternion(moonMesh.quaternion);
+        moonMesh.rotateZ(Math.atan2(up.dot(sun), right.dot(sun)));
         if (force || now - lastPaint > 120) {
           lastPaint = now;
           paintSky();
@@ -2326,8 +2342,12 @@
         ArrowLeft: 'turnLeft',
         ArrowRight: 'turnRight',
       };
+      const releaseAll = () => Object.keys(actions).forEach((a) => setAction(a, false, keyEls[a]));
       addEventListener('keydown', (e) => {
-        if (keyMap[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        // módosítóval együtt a játék nem reagál, és a már lenyomott mozgás is leáll
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) {
+          releaseAll();
+        } else if (keyMap[e.key]) {
           e.preventDefault();
           setAction(keyMap[e.key], true, keyEls[keyMap[e.key]]);
         }
@@ -2338,7 +2358,7 @@
           setAction(keyMap[e.key], false, keyEls[keyMap[e.key]]);
         }
       });
-      addEventListener('blur', () => Object.keys(actions).forEach((a) => setAction(a, false, keyEls[a])));
+      addEventListener('blur', releaseAll);
       canvas.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         look = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -2433,7 +2453,8 @@
       addEventListener('orientationchange', resize);
     </script>
     <script>
-      // iOS Safari: a véletlen nagyítás (dupla koppintás, csippentés) tiltása. Ha az oldal már nagyítva van, a mozdulatok engedélyezettek, hogy vissza lehessen állítani.
+      // iOS Safari: a véletlen nagyítás (dupla koppintás, csippentés) tiltása. Ha az oldal már nagyítva van,
+      // a mozdulatok engedélyezettek, hogy vissza lehessen állítani.
       const zoomed = () => window.visualViewport && visualViewport.scale > 1.01;
       for (const t of ['gesturestart', 'gesturechange', 'gestureend'])
         document.addEventListener(
