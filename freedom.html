@@ -1815,22 +1815,19 @@
         t.generateMipmaps = false;
         return t;
       }
-      // Minecraft-stílus: szögletes Nap és Hold, pixeles peremfénnyel (összeadó keveréssel rajzolva)
+      // Minecraft-stílus: szögletes Nap és Hold
       const sunCanvas = document.createElement('canvas'),
         moonCanvas = document.createElement('canvas');
       sunCanvas.width = sunCanvas.height = moonCanvas.width = moonCanvas.height = 32;
       {
         const g = sunCanvas.getContext('2d');
-        for (const [c, o] of [
-          ['#000000', 0],
-          ['#1c1706', 2],
-          ['#40350f', 5],
-          ['#fff7a0', 8],
-          ['#ffffd8', 10],
-        ]) {
-          g.fillStyle = c;
-          g.fillRect(o, o, 32 - 2 * o, 32 - 2 * o);
-        }
+        // szögletes, sárga napkorong, három árnyalattal
+        g.fillStyle = '#fff1a8';
+        g.fillRect(0, 0, 32, 32);
+        g.fillStyle = '#fff9cc';
+        g.fillRect(4, 4, 24, 24);
+        g.fillStyle = '#ffffee';
+        g.fillRect(9, 9, 14, 14);
       }
       const MOON_MAP = [
           '00100000',
@@ -1862,20 +1859,20 @@
           }
         moonTex.needsUpdate = true;
       }
-      const discMat = (map) =>
+      const discMat = (map, blending) =>
         new THREE.MeshBasicMaterial({
           map,
-          blending: THREE.AdditiveBlending,
+          blending,
           fog: false,
           depthWrite: false,
           depthTest: false,
         });
-      const sunMat = discMat(pixTex(sunCanvas)),
-        moonMat = discMat(moonTex);
+      const sunMat = discMat(pixTex(sunCanvas), THREE.NormalBlending),
+        moonMat = discMat(moonTex, THREE.AdditiveBlending);
       const DISC_R = 200, // a Nap és a Hold korongjának távolsága a kameratól
         SUN_SIZE = 60,
         MOON_SIZE = 40,
-        SUN_HALF = Math.atan(SUN_SIZE / 4 / DISC_R), // a korong látszó fél szélessége (radián)
+        SUN_HALF = Math.atan(SUN_SIZE / 2 / DISC_R), // a korong látszó fél szélessége (radián)
         MOON_HALF = Math.atan(MOON_SIZE / 4 / DISC_R);
       const sunGroup = new THREE.Group(),
         sunMesh = new THREE.Mesh(new THREE.PlaneGeometry(SUN_SIZE, SUN_SIZE), sunMat),
