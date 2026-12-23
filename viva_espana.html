@@ -166,7 +166,8 @@
       </p>
     </noscript>
     <script>
-      // Hibaüzenet, ha a játék nem tud elindulni (nincs internet a three.js-hez, nincs WebGL, túl régi böngésző)
+      // Hibaüzenet, ha a játék nem tud elindulni (nincs internet a three.js-hez, nincs WebGL, túl régi
+      // böngésző)
       window.gameFail = function (text) {
         const box = document.getElementById('fail');
         box.textContent = text;
@@ -180,14 +181,16 @@
       type="module"
       onerror="
         window.gameFail(
-          'A játékhoz szükséges three.js nem töltődött be. Ellenőrizd az internetkapcsolatot, majd töltsd újra az oldalt.',
+          'A játékhoz szükséges three.js nem töltődött be. Ellenőrizd az internetkapcsolatot, majd töltsd ' +
+            'újra az oldalt.',
         )
       "
     >
       import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
-      // FREEDOM – Minecraft-hű voxelvilág: valódi blokkrács, lapokénti árnyalás, sarokárnyék (smooth lighting),
-      // lombkorona alatti félhomály, pálmák, kőfenyő, olajfa, ciprus, aljnövényzet, hullámzó tenger, sétáló emberek, felhők, Nap, Hold, csillagok.
+      // VIVA ESPAÑA – Minecraft-hű voxelvilág: valódi blokkrács, lapokénti árnyalás, sarokárnyék (smooth
+      // lighting), lombkorona alatti félhomály, pálmák, kőfenyő, olajfa, ciprus, aljnövényzet, hullámzó
+      // tenger, sétáló emberek, felhők, Nap, Hold, csillagok.
       THREE.ColorManagement.enabled = false; // a Minecraft is "nyers" színekkel számol
       const COARSE = matchMedia('(pointer:coarse)').matches;
       const VIEW = COARSE ? 4 : 6; // látótávolság chunkokban
@@ -195,7 +198,8 @@
         PAD = 4,
         SZ = CHUNK + PAD * 2,
         H = 64,
-        SEA = 21;
+        SEA = 21,
+        BODY = 1.8; // BODY: a karakter magassága (m = blokk)
       const FOG_COL = 0xc0d8ff; // a vanilla nappali ködszín
 
       const canvas = document.getElementById('world');
@@ -208,7 +212,8 @@
         });
       } catch (err) {
         window.gameFail(
-          'A böngésző nem tudta elindítani a WebGL-t, ezért a játék nem fut. Kapcsold be a hardveres gyorsítást, vagy használj másik böngészőt.',
+          'A böngésző nem tudta elindítani a WebGL-t, ezért a játék nem fut. Kapcsold be a hardveres ' +
+            'gyorsítást, vagy használj másik böngészőt.',
         );
         throw err;
       }
@@ -223,7 +228,7 @@
       scene.add(camera);
 
       // ---------- zaj / hash ----------
-      let seed = Math.floor(Math.random() * 1e9);
+      const seed = Math.floor(Math.random() * 1e9);
       function hash(x, z, s = 0) {
         let n =
           Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263) + Math.imul((seed + s) | 0, 1442695041);
@@ -618,7 +623,7 @@
       // Mipmap: a távoli mintákhoz kicsinyített változatok. Az átlátszó pontok nem keverednek a színbe,
       // és a lomb, fű, nád nem fogy el a távolban (35% fedettségtől a pont látható marad).
       atlas.mipmaps = [atlasCanvas];
-      for (let src = atlasCanvas; src.width > 1; ) {
+      for (let src = atlasCanvas; src.width > 1;) {
         const n = src.width / 2,
           c = document.createElement('canvas');
         c.width = c.height = n;
@@ -719,13 +724,21 @@
           'uniform float wt;varying vec2 vw;\n' +
           sh.vertexShader.replace(
             '#include <begin_vertex>',
-            '#include <begin_vertex>\nvw=position.xz;transformed.y+=.16+.1*sin(position.z*.7+wt*1.8)+.06*sin(position.x*.5+wt*1.1)+.1*min(0.,position.z-(32.+3.*sin(position.x/37.)+2.*sin(position.x/13.)));',
+            '#include <begin_vertex>\n' +
+              'vw=position.xz;' +
+              'transformed.y+=.16+.1*sin(position.z*.7+wt*1.8)+.06*sin(position.x*.5+wt*1.1)+.1*min(0.,' +
+              'position.z-(32.+3.*sin(position.x/37.)+2.*sin(position.x/13.)));',
           );
         sh.fragmentShader =
           'uniform float wt;varying vec2 vw;\n' +
           sh.fragmentShader.replace(
             '#include <color_fragment>',
-            '#include <color_fragment>\nvec2 p=floor(vw*8.)/8.;float d=p.y-(32.+3.*sin(p.x/37.)+2.*sin(p.x/13.));float f=step(d,1.6+1.1*sin(wt*1.3+p.x*.21))+step(.95,sin(d*.8+wt*1.8+sin(p.x*.17)*1.5))*step(d,13.)*step(.2,sin(p.x*.9+d));diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb,min(f,1.)*.8);',
+            '#include <color_fragment>\n' +
+              'vec2 p=floor(vw*8.)/8.;' +
+              'float d=p.y-(32.+3.*sin(p.x/37.)+2.*sin(p.x/13.));' +
+              'float f=step(d,1.6+1.1*sin(wt*1.3+p.x*.21))+step(.95,sin(d*.8+wt*1.8+sin(p.x*.17)*1.5))*' +
+              'step(d,13.)*step(.2,sin(p.x*.9+d));' +
+              'diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb,min(f,1.)*.8);',
           );
       };
 
@@ -1536,7 +1549,7 @@
         G /= 2;
         if (G - F > ms) return true; // túl magas lépcső
         const y0 = Math.floor(G),
-          y1 = Math.floor(G + 1.79);
+          y1 = Math.floor(G + BODY);
         for (let ix = x0; ix <= x1; ix++)
           for (let iz = z0; iz <= z1; iz++)
             for (let y = y0; y <= y1; y++) {
@@ -1632,6 +1645,8 @@
           }
         moonTex.needsUpdate = true;
       }
+      const horizon = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); // a láthatár vágósíkja
+      renderer.localClippingEnabled = true;
       const discMat = (map, blending) =>
         new THREE.MeshBasicMaterial({
           map,
@@ -1639,6 +1654,7 @@
           fog: false,
           depthWrite: false,
           depthTest: false,
+          clippingPlanes: [horizon],
         });
       const sunMat = discMat(pixTex(sunCanvas), THREE.NormalBlending),
         moonMat = discMat(moonTex, THREE.AdditiveBlending);
@@ -1931,14 +1947,11 @@
         }
         skyGeo.attributes.color.needsUpdate = true;
       }
-      // A horizont közelében a korongot lejjebb tartjuk, így kelte/nyugta idején fokozatosan emelkedik be, nem "ugrik".
+      // A korong a valós helyén marad; a láthatár (a szem magassága) alatti részét vágósík takarja,
+      // ezért kelte/nyugta idején fokozatosan emelkedik be, illetve süllyed le.
       function placeDisc(mesh, dir, half) {
-        const real = Math.asin(dir.y),
-          e = real + 0.833 * RAD; // magasság a kelte/nyugta határa fölött
-        mesh.visible = e > -0.5 * RAD;
-        const alt = real - half * (1 - ss(0, 2 * half, e)),
-          k = (Math.cos(alt) * DISC_R) / (Math.hypot(dir.x, dir.z) || 1);
-        mesh.position.set(dir.x * k, Math.sin(alt) * DISC_R, dir.z * k);
+        mesh.visible = Math.asin(dir.y) > -1.5 * half; // 1,5: a megdöntött négyzet sarka is elfér
+        mesh.position.copy(dir).multiplyScalar(DISC_R);
       }
       function updateSky(now, force) {
         const ms = Date.now();
@@ -1951,6 +1964,7 @@
         // nappal és éjszaka a Nap valódi magassága szerint (szürkület: kb. -5,6 foktól +4 fokig)
         const dayK = ss(-0.098, 0.07, sun.y),
           twi = 1 - Math.abs(2 * dayK - 1);
+        horizon.constant = -camera.position.y;
         placeDisc(sunMesh, sun, SUN_HALF);
         const h = ss(0, 0.35, sun.y);
         sunMat.color.setRGB(1, 0.72 + 0.28 * h, 0.45 + 0.55 * h);
@@ -1969,6 +1983,7 @@
         const ct = L3(NIGHT.cloud, DAY.cloud, dayK);
         cloudMat.color.setRGB(ct[0], ct[1] * (1 - 0.12 * twi), ct[2] * (1 - 0.3 * twi));
         starMat.opacity = Math.max(0, Math.min(1, (0.6 - dayK) / 0.5));
+        starPts.visible = starMat.opacity > 0.004; // nappal a csillagok ki sem rajzolódnak
         starPts.rotation.y = -lst * RAD;
         sky.position.copy(camera.position);
         sunGroup.position.copy(camera.position);
@@ -1977,8 +1992,10 @@
         sunMesh.lookAt(sunGroup.position);
         moonMesh.lookAt(sunGroup.position);
         paintMoon((1 - sun.dot(moon)) / 2);
-        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(moonMesh.quaternion);
-        moonMesh.scale.x = right.dot(sun) < 0 ? -1 : 1;
+        // a Hold fényes (jobb) oldala a Nap felé fordul, dőlésben is
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(moonMesh.quaternion),
+          up = new THREE.Vector3(0, 1, 0).applyQuaternion(moonMesh.quaternion);
+        moonMesh.rotateZ(Math.atan2(up.dot(sun), right.dot(sun)));
         if (force || now - lastPaint > 120) {
           lastPaint = now;
           paintSky();
@@ -2171,7 +2188,8 @@
             z = Math.round(player.z + Math.sin(ang) * d);
           if (!walkable(x, z)) continue;
           const dd = Math.hypot(x - player.x, z - player.z);
-          if (i < 40 && ((x - player.x) * f[0] + (z - player.z) * f[1]) / dd > 0.3) continue; // lehetőleg ne a szemed előtt jelenjenek meg
+          // lehetőleg ne a szemed előtt jelenjenek meg
+          if (i < 40 && ((x - player.x) * f[0] + (z - player.z) * f[1]) / dd > 0.3) continue;
           if (groups.some((o) => o !== G && o.on && Math.hypot(o.cx - x, o.cz - z) < 9)) continue;
           G.cx = G.tx = x;
           G.cz = G.tz = z;
@@ -2310,8 +2328,12 @@
         ArrowLeft: 'turnLeft',
         ArrowRight: 'turnRight',
       };
+      const releaseAll = () => Object.keys(actions).forEach((a) => setAction(a, false, keyEls[a]));
       addEventListener('keydown', (e) => {
-        if (keyMap[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        // módosítóval együtt a játék nem reagál, és a már lenyomott mozgás is leáll
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) {
+          releaseAll();
+        } else if (keyMap[e.key]) {
           e.preventDefault();
           setAction(keyMap[e.key], true, keyEls[keyMap[e.key]]);
         }
@@ -2322,7 +2344,7 @@
           setAction(keyMap[e.key], false, keyEls[keyMap[e.key]]);
         }
       });
-      addEventListener('blur', () => Object.keys(actions).forEach((a) => setAction(a, false, keyEls[a])));
+      addEventListener('blur', releaseAll);
       canvas.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         look = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -2418,7 +2440,8 @@
       addEventListener('orientationchange', resize);
     </script>
     <script>
-      // iOS Safari: a véletlen nagyítás (dupla koppintás, csippentés) tiltása. Ha az oldal már nagyítva van, a mozdulatok engedélyezettek, hogy vissza lehessen állítani.
+      // iOS Safari: a véletlen nagyítás (dupla koppintás, csippentés) tiltása. Ha az oldal már nagyítva van,
+      // a mozdulatok engedélyezettek, hogy vissza lehessen állítani.
       const zoomed = () => window.visualViewport && visualViewport.scale > 1.01;
       for (const t of ['gesturestart', 'gesturechange', 'gestureend'])
         document.addEventListener(
