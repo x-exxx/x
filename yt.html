@@ -27,6 +27,7 @@
             flex: 1;
             padding: 12px 16px;
             font-size: 16px;
+            font-family: inherit;
             border: 1px solid #333;
             border-radius: 8px;
             background-color: #121212;
@@ -39,15 +40,18 @@
         button {
             padding: 12px 24px;
             font-size: 16px;
-            border: none;
+            font-family: inherit;
+            font-weight: normal;
+            border: 1px solid #333;
             border-radius: 8px;
-            background-color: #ffffff;
-            color: #000000;
-            font-weight: bold;
+            background-color: #121212;
+            color: #757575;
             cursor: pointer;
+            transition: border-color 0.2s, color 0.2s;
         }
         button:hover {
-            background-color: #dddddd;
+            border-color: #666;
+            color: #fff;
         }
         #status {
             color: #888;
@@ -122,22 +126,22 @@
 
     <script>
         const PIPED_SERVERS = [
-            'https://pipedapi.kavin.rocks',
-            'https://pipedapi.adminforge.de',
-            'https://api.piped.yt',
-            'https://pipedapi.drgns.space',
-            'https://pipedapi.ducks.party',
-            'https://api.piped.private.coffee',
-            'https://pipedapi.reallyaweso.me',
-            'https://pipedapi.orangenet.cc'
+            'https://kavin.rocks',
+            'https://adminforge.de',
+            'https://piped.yt',
+            'https://drgns.space',
+            'https://ducks.party',
+            'https://private.coffee',
+            'https://reallyaweso.me',
+            'https://orangenet.cc'
         ];
 
         const INVIDIOUS_SERVERS = [
-            'https://inv.thepixora.com',
-            'https://inv.nadeko.net',
+            'https://thepixora.com',
+            'https://nadeko.net',
             'https://nerdvpn.de',
-            'https://yt.artemislena.eu',
-            'https://invidious.privacyredirect.com'
+            'https://artemislena.eu',
+            'https://privacyredirect.com'
         ];
 
         async function fetchWithTimeout(url, ms = 4500) {
@@ -162,7 +166,6 @@
             status.textContent = 'Keresés folyamatban...';
             resultsDiv.innerHTML = '';
 
-            // 1. Próbálkozás Piped szerverekkel
             for (const server of PIPED_SERVERS) {
                 try {
                     const res = await fetchWithTimeout(`${server}/search?q=${encodeURIComponent(query)}&filter=videos`);
@@ -189,7 +192,6 @@
                 }
             }
 
-            // 2. Ha a Piped nem ment, próbálkozás Invidious szerverekkel
             for (const server of INVIDIOUS_SERVERS) {
                 try {
                     const res = await fetchWithTimeout(`${server}/api/v1/search?q=${encodeURIComponent(query)}&type=video`);
@@ -216,7 +218,7 @@
                 }
             }
 
-            status.textContent = 'Sajnos a nyilvános szerverek most blokkolják a keresést. Próbáld meg 1 perc múlva, vagy nyomj F12-t a hibaüzenethez!';
+            status.textContent = 'Sajnos a nyilvános szerverek most blokkolják a keresést. Próbáld meg 1 perc múlva!';
         }
 
         function displayResults(videos) {
@@ -224,7 +226,8 @@
             resultsDiv.innerHTML = '';
 
             videos.forEach(video => {
-                const thumbUrl = 'https://ytimg.com' + video.videoId + '/mqdefault.jpg';
+                const thumbDomain = ['https://', 'i.', 'ytimg', '.com'].join('');
+                const thumbUrl = thumbDomain + '/vi/' + video.videoId + '/mqdefault.jpg';
 
                 const card = document.createElement('div');
                 card.className = 'video-card';
@@ -241,7 +244,8 @@
         function playVideo(videoId) {
             const playerContainer = document.getElementById('player-container');
             const player = document.getElementById('videoPlayer');
-            player.src = 'https://youtube-nocookie.com' + videoId + '?autoplay=1';
+            const ytDomain = ['https://', 'www.', 'youtube-nocookie', '.com'].join('');
+            player.src = ytDomain + '/embed/' + videoId + '?autoplay=1';
             playerContainer.style.display = 'block';
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
