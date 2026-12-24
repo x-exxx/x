@@ -2125,17 +2125,8 @@
       }
 
       // ---------- nappal és éjszaka: budapesti Nap és Hold ----------
-      // Az időt a készülék órája adja (UTC), így a nyári/téli időszámítás nem tolja el az égitesteket.
+      // Az idő világidő (UTC, lásd skyTime), így a nyári/téli időszámítás nem tolja el az égitesteket.
       // A Nap és a Hold helye (kelte, nyugta, fázisa) Budapest földrajzi helyéből és a dátumból számolódik.
-      const monthFmt = (() => {
-        try {
-          return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Budapest', month: 'numeric' });
-        } catch {
-          return null;
-        }
-      })();
-      // Régi böngészőben (időzóna-adatbázis nélkül) közép-európai idő; a hónaphoz ez elég pontos.
-      const madridMonth = (ms) => (monthFmt ? +monthFmt.format(ms) : new Date(ms + 36e5).getUTCMonth() + 1);
       const RAD = Math.PI / 180;
       const sinD = (a) => Math.sin(a * RAD),
         cosD = (a) => Math.cos(a * RAD);
@@ -2254,14 +2245,59 @@
         }
         skyGeo.attributes.color.needsUpdate = true;
       }
-      // A korong a valós helyén marad; a láthatár (a szem magassága) alatti részét vágósík takarja,
-      // ezért kelte/nyugta idején fokozatosan emelkedik be, illetve süllyed le.
-      function placeDisc(mesh, dir, half) {
-        mesh.visible = Math.asin(dir.y) > -1.5 * half; // 1,5: a megdöntött négyzet sarka is elfér
-        mesh.position.copy(dir).multiplyScalar(DISC_R);
+      // A rajzolt korong sokkal nagyobb a valódinál, ezért a láthatár közelében lejjebb kerül: a felső széle
+      // pontosan a valódi keltekor bukkan elő, és a valódi nyugtakor tűnik el. Az irányszög (azimut) mindig
+      // valós, a magasság pedig a BLEND_TOP fölött (így delelésekor is) pontos.
+      const RISE_ALT = -0.833 * RAD, // kelte/nyugta: légköri fénytörés és a valódi korong sugara
+        BLEND_TOP = 17 * RAD;
+      // half: a korong fél szélessége; top: a látható rész felső széle a középponttól (radián)
+      function placeDisc(mesh, dir, half, top = half) {
+        const real = Math.asin(dir.y),
+          t = Math.max(0, Math.min(1, (real - RISE_ALT) / (BLEND_TOP - RISE_ALT))),
+          alt = real - (top + RISE_ALT) * (1 - t * t * (3 - 2 * t)),
+          k = Math.cos(alt) / Math.max(1e-9, Math.cos(real));
+        mesh.visible = alt > -1.5 * half; // 1,5: a megdöntött négyzet sarka is elfér
+        mesh.position.set(dir.x * k, Math.sin(alt), dir.z * k).multiplyScalar(DISC_R);
       }
+      // A Hold fényes (jobb) oldala a Nap felé fordul, dőlésben is. Visszaadja az elforgatás szögét.
+      function aimMoon(sun) {
+        moonMesh.lookAt(sunGroup.position);
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(moonMesh.quaternion),
+          up = new THREE.Vector3(0, 1, 0).applyQuaternion(moonMesh.quaternion),
+          angle = Math.atan2(up.dot(sun), right.dot(sun));
+        moonMesh.rotateZ(angle);
+        return angle;
+      }
+      // Pontos idő a weboldal szerveréről, hogy a rosszul beállított készülékóra se tolja el az eget.
+      // Amíg nincs válasz (vagy nincs internet), a készülék órája a tartalék.
+      let netTime = null; // { ms: szerveridő, at: performance.now() ugyanabban a pillanatban }
+      const skyTime = () => (netTime ? netTime.ms + performance.now() - netTime.at : Date.now());
+      async function syncTime() {
+        try {
+          const t0 = performance.now(),
+            res = await fetch(location.pathname + '?time=' + Date.now() + Math.random(), {
+              method: 'HEAD',
+              cache: 'no-store',
+            }),
+            t1 = performance.now(),
+            date = Date.parse(res.headers.get('date'));
+          if (!Number.isFinite(date)) return;
+          // a fejléc egész másodperces (+0,5 s), az Age a gyorsítótárban töltött idő
+          const age = Number(res.headers.get('age')) || 0;
+          netTime = { ms: date + 500 + age * 1000 + (t1 - t0) / 2, at: t1 };
+        } catch {
+          // nincs kapcsolat: marad az eddigi idő
+        }
+      }
+      syncTime();
+      setInterval(syncTime, 6e5); // 10 percenként
+      // alvó állapotból visszatérve azonnal újra egyeztet
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) syncTime();
+      });
+
       function updateSky(now, force) {
-        const ms = Date.now();
+        const ms = skyTime();
         if (force || Math.abs(ms - lastAstro) > 1000) {
           lastAstro = ms;
           skyNow = astro(ms);
@@ -2298,12 +2334,12 @@
         starTilt.position.copy(camera.position);
         sunGroup.updateMatrixWorld();
         sunMesh.lookAt(sunGroup.position);
-        moonMesh.lookAt(sunGroup.position);
         paintMoon((1 - sun.dot(moon)) / 2);
-        // a Hold fényes (jobb) oldala a Nap felé fordul, dőlésben is
-        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(moonMesh.quaternion),
-          up = new THREE.Vector3(0, 1, 0).applyQuaternion(moonMesh.quaternion);
-        moonMesh.rotateZ(Math.atan2(up.dot(sun), right.dot(sun)));
+        // a keltét és nyugtát a Hold megvilágított részének felső széle adja (fázis és dőlés szerint)
+        const r = aimMoon(sun),
+          edge = Math.abs(Math.cos(r)) + Math.max(Math.sin(r), (1 - moonStep / 4) * Math.sin(r));
+        placeDisc(moonMesh, moon, MOON_HALF, Math.atan((MOON_SIZE / 4 / DISC_R) * edge));
+        aimMoon(sun);
         if (force || now - lastPaint > 120) {
           lastPaint = now;
           paintSky();
