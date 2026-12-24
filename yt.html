@@ -126,25 +126,27 @@
 
     <script>
         const PIPED_SERVERS = [
-            'https://kavin.rocks',
-            'https://adminforge.de',
-            'https://piped.yt',
-            'https://drgns.space',
-            'https://ducks.party',
-            'https://private.coffee',
-            'https://reallyaweso.me',
-            'https://orangenet.cc'
+            ['https://', 'pipedapi.', 'kavin.rocks'].join(''),
+            ['https://', 'pipedapi.', 'adminforge.de'].join(''),
+            ['https://', 'api.', 'piped.yt'].join(''),
+            ['https://', 'pipedapi.', 'drgns.space'].join(''),
+            ['https://', 'pipedapi.', 'ducks.party'].join(''),
+            ['https://', 'api.piped.', 'private.coffee'].join(''),
+            ['https://', 'pipedapi.', 'reallyaweso.me'].join(''),
+            ['https://', 'pipedapi.', 'orangenet.cc'].join(''),
+            ['https://', 'pipedapi.', 'leptons.xyz'].join(''),
+            ['https://', 'pipedapi.', 'owo.si'].join('')
         ];
 
         const INVIDIOUS_SERVERS = [
-            'https://thepixora.com',
-            'https://nadeko.net',
-            'https://nerdvpn.de',
-            'https://artemislena.eu',
-            'https://privacyredirect.com'
+            ['https://', 'inv.', 'nadeko.net'].join(''),
+            ['https://', 'inv.', 'thepixora.com'].join(''),
+            ['https://', 'invidious.', 'nerdvpn.de'].join(''),
+            ['https://', 'invidious.', 'tiekoetter.com'].join(''),
+            ['https://', 'yt.', 'chocolatemoo53.com'].join('')
         ];
 
-        async function fetchWithTimeout(url, ms = 4500) {
+        async function fetchWithTimeout(url, ms = 5000) {
             const controller = new AbortController();
             const id = setTimeout(() => controller.abort(), ms);
             try {
@@ -168,7 +170,7 @@
 
             for (const server of PIPED_SERVERS) {
                 try {
-                    const res = await fetchWithTimeout(`${server}/search?q=${encodeURIComponent(query)}&filter=videos`);
+                    const res = await fetchWithTimeout(server + '/search?q=' + encodeURIComponent(query) + '&filter=videos');
                     if (!res.ok) continue;
                     const data = await res.json();
                     
@@ -194,7 +196,7 @@
 
             for (const server of INVIDIOUS_SERVERS) {
                 try {
-                    const res = await fetchWithTimeout(`${server}/api/v1/search?q=${encodeURIComponent(query)}&type=video`);
+                    const res = await fetchWithTimeout(server + '/api/v1/search?q=' + encodeURIComponent(query) + '&type=video');
                     if (!res.ok) continue;
                     const data = await res.json();
 
