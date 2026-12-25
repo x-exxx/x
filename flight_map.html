@@ -219,27 +219,33 @@
           `;
         }
 
-        // CORS-proxy segédfüggvény, ha a böngésző blokkolná a közvetlen kérést
-        async function fetchCorsBiztos(celUrl, signal) {
-          // 1. Közvetlen lekérés
-          try {
-            const kozvetlen = await fetch(celUrl, { signal });
-            if (kozvetlen.ok) return await kozvetlen.json();
-          } catch (e) {
-            if (e.name === "AbortError") throw e;
+        // Szigorú 4 másodperces időkorláttal ellátott fetch, hogy ne ragadjon be soha
+        async function gyorsFetchJson(url, kulsoSignal) {
+          const belsoVezerlo = new AbortController();
+          const idozito = setTimeout(() => belsoVezerlo.abort(), 4000);
+
+          const megszakit = () => belsoVezerlo.abort();
+          if (kulsoSignal) {
+            if (kulsoSignal.aborted) {
+              clearTimeout(idozito);
+              throw new DOMException("Aborted", "AbortError");
+            }
+            kulsoSignal.addEventListener("abort", megszakit, { once: true });
           }
 
-          // 2. Ha a közvetlen hívást blokkolta a CORS/szerver, áttesszük CORS proxy-n keresztül
-          const proxyUrl = `https://corsproxy.io/?url=${encodeURIComponent(celUrl)}`;
-          const proxyValasz = await fetch(proxyUrl, { signal });
-          if (proxyValasz.ok) return await proxyValasz.json();
-
-          // 3. Második tartalék CORS proxy (AllOrigins)
-          const allOriginsUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(celUrl)}`;
-          const aoValasz = await fetch(allOriginsUrl, { signal });
-          if (aoValasz.ok) return await aoValasz.json();
-
-          throw new Error("Minden csatorna sikertelen");
+          try {
+            const valasz = await fetch(url, {
+              signal: belsoVezerlo.signal,
+              cache: "no-store",
+            });
+            if (!valasz.ok) throw new Error("HTTP " + valasz.status);
+            return await valasz.json();
+          } finally {
+            clearTimeout(idozito);
+            if (kulsoSignal) {
+              kulsoSignal.removeEventListener("abort", megszakit);
+            }
+          }
         }
 
         function feldolgozAdsbV2(adat) {
@@ -289,7 +295,8 @@
             }));
         }
 
-        async function lekerGepeket(signal) {
+        // Párhuzamos lekérdezés: amelyik elsőként válaszol valid adattal, az nyer!
+        async function lekerGepeket(kulsoSignal) {
           const kozep = map.getCenter();
           const bounds = map.getBounds();
           const sugarMeter = kozep.distanceTo(bounds.getNorthEast());
@@ -303,32 +310,37 @@
           const lamax = Math.min(85, bounds.getNorth()).toFixed(4);
           const lomax = Math.min(180, bounds.getEast()).toFixed(4);
 
-          const forrasok = [
-            {
-              url: `https://api.adsb.lol/v2/point/${lat}/${lon}/${sugarNm}`,
-              parser: feldolgozAdsbV2,
-            },
-            {
-              url: `https://api.airplanes.live/v2/point/${lat}/${lon}/${sugarNm}`,
-              parser: feldolgozAdsbV2,
-            },
-            {
-              url: `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`,
-              parser: feldolgozOpenSky,
-            },
+          const adsbLolUrl = `https://api.adsb.lol/v2/point/${lat}/${lon}/${sugarNm}`;
+          const openSkyUrl = `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`;
+
+          const probalkozasok = [
+            gyorsFetchJson(adsbLolUrl, kulsoSignal).then((d) => {
+              const res = feldolgozAdsbV2(d);
+              if (!res) throw new Error("Üres");
+              return res;
+            }),
+            gyorsFetchJson(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(adsbLolUrl)}`, kulsoSignal).then((d) => {
+              const res = feldolgozAdsbV2(d);
+              if (!res) throw new Error("Üres");
+              return res;
+            }),
+            gyorsFetchJson(`https://api.allorigins.win/raw?url=${encodeURIComponent(adsbLolUrl)}`, kulsoSignal).then((d) => {
+              const res = feldolgozAdsbV2(d);
+              if (!res) throw new Error("Üres");
+              return res;
+            }),
+            gyorsFetchJson(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(openSkyUrl)}`, kulsoSignal).then((d) => {
+              const res = feldolgozOpenSky(d);
+              if (!res) throw new Error("Üres");
+              return res;
+            }),
           ];
 
-          for (const forras of forrasok) {
-            try {
-              const nyersAdat = await fetchCorsBiztos(forras.url, signal);
-              const feldolgozott = forras.parser(nyersAdat);
-              if (feldolgozott) return feldolgozott;
-            } catch (e) {
-              if (e.name === "AbortError") throw e;
-            }
+          try {
+            return await Promise.any(probalkozasok);
+          } catch (e) {
+            return null;
           }
-
-          return null;
         }
 
         async function frissitRepuloket() {
@@ -336,12 +348,15 @@
             folyamatbanLevoLekeres.abort();
           }
           folyamatbanLevoLekeres = new AbortController();
+          const aktualisSignal = folyamatbanLevoLekeres.signal;
 
           try {
-            const gepek = await lekerGepeket(folyamatbanLevoLekeres.signal);
+            const gepek = await lekerGepeket(aktualisSignal);
+
+            if (aktualisSignal.aborted) return;
 
             if (!gepek) {
-              allapotJelzo.textContent = "Hiba: a hálózat blokkolja az élő adatokat";
+              allapotJelzo.textContent = "Hiba: nincs kapcsolat a repülési adatokkal";
               return;
             }
 
@@ -387,7 +402,7 @@
 
             allapotJelzo.textContent = `${gepek.length} repülőgép a közelben`;
           } catch (hiba) {
-            if (hiba.name !== "AbortError") {
+            if (!aktualisSignal.aborted) {
               allapotJelzo.textContent = "Kapcsolódási hiba";
             }
           }
