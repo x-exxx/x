@@ -116,7 +116,7 @@
         <p class="hibauzenet">A térképhez engedélyezni kell a JavaScriptet.</p>
       </noscript>
     </main>
-    <div id="allapot-jelzo">OpenSky csatlakozás...</div>
+    <div id="allapot-jelzo">Adatok betöltése...</div>
 
     <script
       src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
@@ -131,8 +131,8 @@
         const KEZDO_NAGYITAS = 5;
         // Erre a pontra közelít, ha a szám nagyobb 0-nál: [szélesség, hosszúság].
         const KEZDOPONT = [47.1625, 19.5033]; // Magyarország közepe
-        // Adatfrissítés gyakorisága ezredmásodpercben (15000 = 15 mp).
-        const FRISSITES_MS = 15000;
+        // Adatfrissítés gyakorisága ezredmásodpercben (12000 = 12 mp).
+        const FRISSITES_MS = 12000;
         // ===============================================
 
         const allapotJelzo = document.getElementById("allapot-jelzo");
@@ -167,7 +167,6 @@
           bounds: worldBounds,
         }).addTo(map);
 
-        // A legkisebb zoom a képernyő méretéhez igazodik.
         function fitWorld() {
           map.invalidateSize();
           map.setMinZoom(0);
@@ -185,7 +184,7 @@
         window.addEventListener("resize", fitWorld);
         map.attributionControl.setPrefix(false);
 
-        // ===== VALÓS IDEJŰ REPÜLŐGÉP KÖVETÉS (KIZÁRÓLAG OPENSKY NETWORK) =====
+        // ===== VALÓS IDEJŰ REPÜLŐGÉP KÖVETÉS (OPENSKY NETWORK) =====
         const repuloMarkerek = new Map();
         let folyamatbanLevoLekeres = null;
         let kivalasztottIcao = null;
@@ -231,6 +230,39 @@
           `;
         }
 
+        async function lekerJsonBiztosan(url, kulsoSignal) {
+          const belso = new AbortController();
+          const idozito = setTimeout(() => belso.abort(), 7000);
+          const megszakit = () => belso.abort();
+
+          if (kulsoSignal) {
+            if (kulsoSignal.aborted) {
+              clearTimeout(idozito);
+              throw new DOMException("Aborted", "AbortError");
+            }
+            kulsoSignal.addEventListener("abort", megszakit, { once: true });
+          }
+
+          try {
+            const valasz = await fetch(url, { signal: belso.signal });
+            if (!valasz.ok) throw new Error(`HTTP ${valasz.status}`);
+            const szoveg = await valasz.text();
+            let adat = JSON.parse(szoveg);
+            if (adat && typeof adat.contents === "string") {
+              adat = JSON.parse(adat.contents);
+            }
+            if (!adat || !Array.isArray(adat.states)) {
+              throw new Error("Érvénytelen formátum");
+            }
+            return adat;
+          } finally {
+            clearTimeout(idozito);
+            if (kulsoSignal) {
+              kulsoSignal.removeEventListener("abort", megszakit);
+            }
+          }
+        }
+
         async function frissitRepuloket() {
           if (map.getZoom() < 4) {
             repuloMarkerek.forEach((marker) => map.removeLayer(marker));
@@ -251,37 +283,24 @@
           const lamax = Math.min(85, bounds.getNorth()).toFixed(4);
           const lomax = Math.min(180, bounds.getEast()).toFixed(4);
 
-          const openSkyUrl = `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`;
+          const openSkyFullUrl = `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`;
+
+          // Regisztráció nélkül is működő, nyitott CORS-közvetítők (ha az egyik foglalt, a másik azonnal átveszi)
+          const utvonalak = [
+            `https://cors.lol/${openSkyFullUrl}`,
+            `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(openSkyFullUrl)}`,
+            `https://api.allorigins.win/get?url=${encodeURIComponent(openSkyFullUrl)}`,
+            `https://thingproxy.freeboard.io/fetch/${openSkyFullUrl}`,
+          ];
 
           try {
-            let valasz = null;
-
-            // 1. Közvetlen OpenSky lekérés
-            try {
-              const r = await fetch(openSkyUrl, { signal: aktualisSignal });
-              if (r.ok) {
-                valasz = await r.json();
-              } else {
-                allapotJelzo.textContent = `OpenSky közvetlen HTTP ${r.status} – proxy próba...`;
-              }
-            } catch (e) {
-              if (e.name === "AbortError") return;
-            }
-
-            // 2. Ha a közvetlen OpenSky lekérést blokkolja a CORS, lekérjük nyílt proxy-n keresztül
-            if (!valasz) {
-              const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(openSkyUrl)}`;
-              const pr = await fetch(proxyUrl, { signal: aktualisSignal });
-              if (!pr.ok) {
-                throw new Error(`OpenSky proxy HTTP ${pr.status}`);
-              }
-              const csomag = await pr.json();
-              valasz = JSON.parse(csomag.contents);
-            }
+            const valasz = await Promise.any(
+              utvonalak.map((u) => lekerJsonBiztosan(u, aktualisSignal)),
+            );
 
             if (aktualisSignal.aborted) return;
 
-            const gepek = Array.isArray(valasz.states) ? valasz.states : [];
+            const gepek = valasz.states;
             const aktualisIcaoLista = new Set();
 
             for (const gep of gepek) {
@@ -332,7 +351,7 @@
             allapotJelzo.textContent = `OpenSky: ${gepek.length} repülőgép`;
           } catch (hiba) {
             if (!aktualisSignal.aborted) {
-              allapotJelzo.textContent = `OpenSky hiba: ${hiba.message}`;
+              allapotJelzo.textContent = "Pillanatnyi adatszünet, újrapróbálás...";
             }
           }
         }
