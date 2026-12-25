@@ -97,7 +97,7 @@
         left: 10px;
         bottom: calc(10px + env(safe-area-inset-bottom));
         z-index: 1000;
-        background: rgba(255, 255, 255, 0.85);
+        background: rgba(255, 255, 255, 0.88);
         color: #222;
         font:
           11px/1.4 Arial,
@@ -161,7 +161,7 @@
         L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
           attribution:
-            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Adatok: <a href="https://adsb.one">ADSB One</a> / <a href="https://opensky-network.org">OpenSky</a>',
+            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Adatok: <a href="https://adsb.lol">adsb.lol</a> / <a href="https://opensky-network.org">OpenSky</a>',
           noWrap: true,
           bounds: worldBounds,
         }).addTo(map);
@@ -219,7 +219,76 @@
           `;
         }
 
-        // Egységes adatfeldolgozó több forráshoz (ADSB One, airplanes.live, OpenSky)
+        // CORS-proxy segédfüggvény, ha a böngésző blokkolná a közvetlen kérést
+        async function fetchCorsBiztos(celUrl, signal) {
+          // 1. Közvetlen lekérés
+          try {
+            const kozvetlen = await fetch(celUrl, { signal });
+            if (kozvetlen.ok) return await kozvetlen.json();
+          } catch (e) {
+            if (e.name === "AbortError") throw e;
+          }
+
+          // 2. Ha a közvetlen hívást blokkolta a CORS/szerver, áttesszük CORS proxy-n keresztül
+          const proxyUrl = `https://corsproxy.io/?url=${encodeURIComponent(celUrl)}`;
+          const proxyValasz = await fetch(proxyUrl, { signal });
+          if (proxyValasz.ok) return await proxyValasz.json();
+
+          // 3. Második tartalék CORS proxy (AllOrigins)
+          const allOriginsUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(celUrl)}`;
+          const aoValasz = await fetch(allOriginsUrl, { signal });
+          if (aoValasz.ok) return await aoValasz.json();
+
+          throw new Error("Minden csatorna sikertelen");
+        }
+
+        function feldolgozAdsbV2(adat) {
+          if (!adat || !Array.isArray(adat.ac)) return null;
+          return adat.ac
+            .filter((g) => g.hex && typeof g.lat === "number" && typeof g.lon === "number")
+            .map((g) => ({
+              id: g.hex,
+              lat: g.lat,
+              lon: g.lon,
+              irany: g.track ?? g.true_heading ?? 0,
+              callsign: ((g.flight || "").trim() || g.r || g.hex) + (g.t ? ` (${g.t})` : ""),
+              extra: g.r || g.hex,
+              magassag:
+                g.alt_baro === "ground"
+                  ? "Földön"
+                  : typeof g.alt_baro === "number"
+                    ? `${Math.round(g.alt_baro * 0.3048).toLocaleString("hu-HU")} m`
+                    : "Nincs adat",
+              sebesseg:
+                typeof g.gs === "number"
+                  ? `${Math.round(g.gs * 1.852)} km/h`
+                  : "Nincs adat",
+            }));
+        }
+
+        function feldolgozOpenSky(adat) {
+          if (!adat || !Array.isArray(adat.states)) return null;
+          return adat.states
+            .filter((s) => s[0] && typeof s[5] === "number" && typeof s[6] === "number")
+            .map((s) => ({
+              id: s[0],
+              lat: s[6],
+              lon: s[5],
+              irany: typeof s[10] === "number" ? s[10] : 0,
+              callsign: (s[1] || "").trim() || s[0],
+              extra: s[2] || s[0],
+              magassag: s[8]
+                ? "Földön"
+                : typeof (s[13] ?? s[7]) === "number"
+                  ? `${Math.round(s[13] ?? s[7]).toLocaleString("hu-HU")} m`
+                  : "Nincs adat",
+              sebesseg:
+                typeof s[9] === "number"
+                  ? `${Math.round(s[9] * 3.6)} km/h`
+                  : "Nincs adat",
+            }));
+        }
+
         async function lekerGepeket(signal) {
           const kozep = map.getCenter();
           const bounds = map.getBounds();
@@ -234,108 +303,29 @@
           const lamax = Math.min(85, bounds.getNorth()).toFixed(4);
           const lomax = Math.min(180, bounds.getEast()).toFixed(4);
 
-          // 1. Próbálkozás: ADSB One (gyors, nyitott CORS)
-          try {
-            const r1 = await fetch(
-              `https://api.adsb.one/v2/point/${lat}/${lon}/${sugarNm}`,
-              { signal },
-            );
-            if (r1.ok) {
-              const d1 = await r1.json();
-              if (Array.isArray(d1.ac)) {
-                return d1.ac
-                  .filter((g) => g.hex && typeof g.lat === "number" && typeof g.lon === "number")
-                  .map((g) => ({
-                    id: g.hex,
-                    lat: g.lat,
-                    lon: g.lon,
-                    irany: g.track ?? g.true_heading ?? 0,
-                    callsign: ((g.flight || "").trim() || g.r || g.hex) + (g.t ? ` (${g.t})` : ""),
-                    extra: g.r || g.hex,
-                    magassag:
-                      g.alt_baro === "ground"
-                        ? "Földön"
-                        : typeof g.alt_baro === "number"
-                          ? `${Math.round(g.alt_baro * 0.3048).toLocaleString("hu-HU")} m`
-                          : "Nincs adat",
-                    sebesseg:
-                      typeof g.gs === "number"
-                        ? `${Math.round(g.gs * 1.852)} km/h`
-                        : "Nincs adat",
-                  }));
-              }
-            }
-          } catch (e) {
-            if (e.name === "AbortError") throw e;
-          }
+          const forrasok = [
+            {
+              url: `https://api.adsb.lol/v2/point/${lat}/${lon}/${sugarNm}`,
+              parser: feldolgozAdsbV2,
+            },
+            {
+              url: `https://api.airplanes.live/v2/point/${lat}/${lon}/${sugarNm}`,
+              parser: feldolgozAdsbV2,
+            },
+            {
+              url: `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`,
+              parser: feldolgozOpenSky,
+            },
+          ];
 
-          // 2. Próbálkozás: airplanes.live
-          try {
-            const r2 = await fetch(
-              `https://api.airplanes.live/v2/point/${lat}/${lon}/${sugarNm}`,
-              { signal },
-            );
-            if (r2.ok) {
-              const d2 = await r2.json();
-              if (Array.isArray(d2.ac)) {
-                return d2.ac
-                  .filter((g) => g.hex && typeof g.lat === "number" && typeof g.lon === "number")
-                  .map((g) => ({
-                    id: g.hex,
-                    lat: g.lat,
-                    lon: g.lon,
-                    irany: g.track ?? g.true_heading ?? 0,
-                    callsign: ((g.flight || "").trim() || g.r || g.hex) + (g.t ? ` (${g.t})` : ""),
-                    extra: g.r || g.hex,
-                    magassag:
-                      g.alt_baro === "ground"
-                        ? "Földön"
-                        : typeof g.alt_baro === "number"
-                          ? `${Math.round(g.alt_baro * 0.3048).toLocaleString("hu-HU")} m`
-                          : "Nincs adat",
-                    sebesseg:
-                      typeof g.gs === "number"
-                        ? `${Math.round(g.gs * 1.852)} km/h`
-                        : "Nincs adat",
-                  }));
-              }
+          for (const forras of forrasok) {
+            try {
+              const nyersAdat = await fetchCorsBiztos(forras.url, signal);
+              const feldolgozott = forras.parser(nyersAdat);
+              if (feldolgozott) return feldolgozott;
+            } catch (e) {
+              if (e.name === "AbortError") throw e;
             }
-          } catch (e) {
-            if (e.name === "AbortError") throw e;
-          }
-
-          // 3. Próbálkozás: OpenSky Network
-          try {
-            const r3 = await fetch(
-              `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`,
-              { signal },
-            );
-            if (r3.ok) {
-              const d3 = await r3.json();
-              if (Array.isArray(d3.states)) {
-                return d3.states
-                  .filter((s) => s[0] && typeof s[5] === "number" && typeof s[6] === "number")
-                  .map((s) => ({
-                    id: s[0],
-                    lat: s[6],
-                    lon: s[5],
-                    irany: typeof s[10] === "number" ? s[10] : 0,
-                    callsign: (s[1] || "").trim() || s[0],
-                    extra: s[2] || s[0],
-                    magassag: s[8]
-                      ? "Földön"
-                      : typeof (s[13] ?? s[7]) === "number"
-                        ? `${Math.round(s[13] ?? s[7]).toLocaleString("hu-HU")} m`
-                        : "Nincs adat",
-                    sebesseg:
-                      typeof s[9] === "number"
-                        ? `${Math.round(s[9] * 3.6)} km/h`
-                        : "Nincs adat",
-                  }));
-              }
-            }
-          } catch (e) {
-            if (e.name === "AbortError") throw e;
           }
 
           return null;
@@ -351,7 +341,7 @@
             const gepek = await lekerGepeket(folyamatbanLevoLekeres.signal);
 
             if (!gepek) {
-              allapotJelzo.textContent = "Hiba: az élő adatszerver nem érhető el";
+              allapotJelzo.textContent = "Hiba: a hálózat blokkolja az élő adatokat";
               return;
             }
 
