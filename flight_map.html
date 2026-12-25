@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="hu">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#ffffff" />
+    <title>FLIGHT MAP</title>
+    <link rel="icon" href="data:," />
+
+    <!-- Leaflet – a térkép megjelenítéséhez szükséges könyvtár -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin=""
+    />
+
+    <style>
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: #e8e8e8;
+      }
+
+      #map {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: #e8e8e8;
+        touch-action: none;
+      }
+
+      /* Csak a kötelező forrásmegjelölés marad látható. */
+      #map .leaflet-control-attribution {
+        font:
+          11px/1.4 Arial,
+          sans-serif;
+      }
+
+      /* Telefonon a lekerekített sarok és a rendszersáv ne takarja ki. */
+      #map .leaflet-bottom.leaflet-right {
+        padding-right: env(safe-area-inset-right);
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+
+      .hibauzenet {
+        margin: 0;
+        padding: 2em 1em;
+        font:
+          16px/1.5 Arial,
+          sans-serif;
+        text-align: center;
+      }
+
+      /* Repülőgép ikon konténer */
+      .repulo-ikon {
+        background: transparent;
+        border: none;
+      }
+
+      .repulo-ikon svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+        transition: transform 0.4s linear;
+      }
+
+      /* Letisztult buborék (popup) a repülőgép adataihoz */
+      .leaflet-popup-content {
+        font:
+          13px/1.5 Arial,
+          sans-serif;
+        margin: 10px 14px;
+      }
+      .repulo-adat-cim {
+        font-weight: bold;
+        font-size: 14px;
+        margin-bottom: 4px;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="map" aria-label="Valós idejű repülőgép térkép">
+      <noscript>
+        <p class="hibauzenet">A térképhez engedélyezni kell a JavaScriptet.</p>
+      </noscript>
+    </main>
+
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin=""
+    ></script>
+
+    <script>
+      if (window.L) {
+        // ===== BEÁLLÍTÁSOK – ezeket érdemes átírni =====
+        // Kezdő nagyítás: 0 = teljes világ, 1, 2, 3 ... = egyre közelebbi nézet.
+        const KEZDO_NAGYITAS = 5;
+        // Erre a pontra közelít, ha a szám nagyobb 0-nál: [szélesség, hosszúság].
+        const KEZDOPONT = [47.1625, 19.5033]; // Magyarország közepe
+        // Adatfrissítés gyakorisága ezredmásodpercben (15000 = 15 mp).
+        const FRISSITES_MS = 15000;
+        // ===============================================
+
+        // A teljes világ határai (Web Mercator vetület).
+        const worldBounds = L.latLngBounds(
+          L.latLng(-85.05112878, -180),
+          L.latLng(85.05112878, 180),
+        );
+
+        // Letisztult térkép kezelőgombok és egyéb felületi elemek nélkül.
+        const map = L.map("map", {
+          zoomControl: false,
+          attributionControl: true,
+          scrollWheelZoom: true,
+          doubleClickZoom: true,
+          touchZoom: true,
+          dragging: true,
+          boxZoom: false,
+          keyboard: false,
+          maxBounds: worldBounds,
+          maxBoundsViscosity: 1.0,
+          maxZoom: 19,
+        });
+
+        // Az OpenStreetMap Standard térképcsempéi + OpenSky forrásmegjelölés.
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution:
+            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Adatok: <a href="https://opensky-network.org">OpenSky Network</a>',
+          noWrap: true,
+          bounds: worldBounds,
+        }).addTo(map);
+
+        // A legkisebb zoom a képernyő méretéhez igazodik.
+        function fitWorld() {
+          map.invalidateSize();
+          map.setMinZoom(0);
+          map.setMinZoom(map.getBoundsZoom(worldBounds));
+        }
+
+        fitWorld();
+        if (KEZDO_NAGYITAS > 0) {
+          const kezdoZoom = Math.min(map.getMinZoom() + KEZDO_NAGYITAS, 19);
+          map.setView(KEZDOPONT, kezdoZoom, { animate: false });
+        } else {
+          map.fitBounds(worldBounds);
+        }
+
+        window.addEventListener("resize", fitWorld);
+        map.attributionControl.setPrefix(false);
+
+        // ===== VALÓS IDEJŰ REPÜLŐGÉP KÖVETÉS =====
+        const repuloMarkerek = new Map();
+        let folyamatbanLevoLekeres = null;
+        let kivalasztottIcao = null;
+
+        // Egyszerű, letisztult sárga repülőgép sziluett
+        function keszitRepuloIkont(irany) {
+          const forgatas = typeof irany === "number" ? irany : 0;
+          const svg = `
+            <svg viewBox="0 0 24 24" style="transform: rotate(${forgatas}deg);">
+              <path fill="#f5b800" stroke="#222" stroke-width="1.2" d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/>
+            </svg>`;
+          return L.divIcon({
+            className: "repulo-ikon",
+            html: svg,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12],
+            popupAnchor: [0, -12],
+          });
+        }
+
+        // Buborék szövegének összeállítása
+        function keszitPopupTartalmat(allapot) {
+          const hivojel = (allapot[1] || "").trim() || "Ismeretlen járat";
+          const orszag = allapot[2] || "Ismeretlen";
+          const magassagMeter = allapot[13] ?? allapot[7];
+          const sebessegMs = allapot[9];
+          const foldonVan = allapot[8];
+
+          const magassagSzoveg = foldonVan
+            ? "Földön tartózkodik"
+            : typeof magassagMeter === "number"
+              ? `${Math.round(magassagMeter).toLocaleString("hu-HU")} m`
+              : "Nincs adat";
+
+          const sebessegSzoveg =
+            typeof sebessegMs === "number"
+              ? `${Math.round(sebessegMs * 3.6)} km/h`
+              : "Nincs adat";
+
+          return `
+            <div class="repulo-adat-cim">${hivojel}</div>
+            <div><strong>Ország:</strong> ${orszag}</div>
+            <div><strong>Magasság:</strong> ${magassagSzoveg}</div>
+            <div><strong>Sebesség:</strong> ${sebessegSzoveg}</div>
+          `;
+        }
+
+        async function frissitRepuloket() {
+          // Ha túl nagy a kizoomolás, nem kérünk le több tízezer gépet egyszerre
+          if (map.getZoom() < 4) {
+            repuloMarkerek.forEach((marker) => map.removeLayer(marker));
+            repuloMarkerek.clear();
+            return;
+          }
+
+          if (folyamatbanLevoLekeres) {
+            folyamatbanLevoLekeres.abort();
+          }
+          folyamatbanLevoLekeres = new AbortController();
+
+          // Csak a képernyőn látható terület határait kérjük le
+          const bounds = map.getBounds();
+          const lamin = Math.max(-85, bounds.getSouth()).toFixed(4);
+          const lomin = Math.max(-180, bounds.getWest()).toFixed(4);
+          const lamax = Math.min(85, bounds.getNorth()).toFixed(4);
+          const lomax = Math.min(180, bounds.getEast()).toFixed(4);
+
+          const url = `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`;
+
+          try {
+            const valasz = await fetch(url, {
+              signal: folyamatbanLevoLekeres.signal,
+            });
+            if (!valasz.ok) return;
+
+            const adat = await valasz.json();
+            const gepek = Array.isArray(adat.states) ? adat.states : [];
+            const aktualisIcaoLista = new Set();
+
+            for (const gep of gepek) {
+              const icao = gep[0];
+              const lon = gep[5];
+              const lat = gep[6];
+              const irany = gep[10];
+
+              if (typeof lat !== "number" || typeof lon !== "number") continue;
+
+              aktualisIcaoLista.add(icao);
+              const pozicio = [lat, lon];
+
+              if (repuloMarkerek.has(icao)) {
+                // Meglévő repülőgép frissítése
+                const marker = repuloMarkerek.get(icao);
+                marker.setLatLng(pozicio);
+                marker.setIcon(keszitRepuloIkont(irany));
+                if (marker.getPopup()) {
+                  marker.setPopupContent(keszitPopupTartalmat(gep));
+                }
+              } else {
+                // Új repülőgép felhelyezése a térképre
+                const marker = L.marker(pozicio, {
+                  icon: keszitRepuloIkont(irany),
+                })
+                  .bindPopup(keszitPopupTartalmat(gep))
+                  .on("popupopen", () => {
+                    kivalasztottIcao = icao;
+                  })
+                  .on("popupclose", () => {
+                    if (kivalasztottIcao === icao) kivalasztottIcao = null;
+                  })
+                  .addTo(map);
+
+                repuloMarkerek.set(icao, marker);
+                if (kivalasztottIcao === icao) {
+                  marker.openPopup();
+                }
+              }
+            }
+
+            // A képernyőről már kirepült gépek eltávolítása
+            for (const [icao, marker] of repuloMarkerek.entries()) {
+              if (!aktualisIcaoLista.has(icao)) {
+                map.removeLayer(marker);
+                repuloMarkerek.delete(icao);
+              }
+            }
+          } catch (hiba) {
+            if (hiba.name !== "AbortError") {
+              console.warn("Hiba az élő repülőgép-adatok lekérésekor:", hiba);
+            }
+          }
+        }
+
+        // Induláskor azonnali lekérdezés, majd térképmozgatás után és 15 másodpercenként
+        frissitRepuloket();
+        setInterval(frissitRepuloket, FRISSITES_MS);
+
+        let mozgatasIdozito = null;
+        map.on("moveend", () => {
+          clearTimeout(mozgatasIdozito);
+          mozgatasIdozito = setTimeout(frissitRepuloket, 600);
+        });
+      } else {
+        document.getElementById("map").innerHTML =
+          '<p class="hibauzenet">A térkép nem tölthető be. Frissítsd az oldalt!</p>';
+      }
+    </script>
+  </body>
+</html>
