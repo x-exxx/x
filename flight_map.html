@@ -112,8 +112,8 @@
         const KEZDO_NAGYITAS = 5;
         // Erre a pontra közelít, ha a szám nagyobb 0-nál: [szélesség, hosszúság].
         const KEZDOPONT = [47.1625, 19.5033]; // Magyarország közepe
-        // Adatfrissítés gyakorisága ezredmásodpercben (15000 = 15 mp).
-        const FRISSITES_MS = 15000;
+        // Adatfrissítés gyakorisága ezredmásodpercben (10000 = 10 mp).
+        const FRISSITES_MS = 10000;
         // ===============================================
 
         // A teljes világ határai (Web Mercator vetület).
@@ -137,11 +137,11 @@
           maxZoom: 19,
         });
 
-        // Az OpenStreetMap Standard térképcsempéi + OpenSky forrásmegjelölés.
+        // Az OpenStreetMap Standard térképcsempéi + adsb.fi forrásmegjelölés.
         L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
           attribution:
-            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Adatok: <a href="https://opensky-network.org">OpenSky Network</a>',
+            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Adatok: <a href="https://adsb.fi">adsb.fi</a>',
           noWrap: true,
           bounds: worldBounds,
         }).addTo(map);
@@ -164,10 +164,10 @@
         window.addEventListener("resize", fitWorld);
         map.attributionControl.setPrefix(false);
 
-        // ===== VALÓS IDEJŰ REPÜLŐGÉP KÖVETÉS =====
+        // ===== VALÓS IDEJŰ REPÜLŐGÉP KÖVETÉS (adsb.fi / adsb.lol) =====
         const repuloMarkerek = new Map();
         let folyamatbanLevoLekeres = null;
-        let kivalasztottIcao = null;
+        let kivalasztottHex = null;
 
         // Egyszerű, letisztult sárga repülőgép sziluett
         function keszitRepuloIkont(irany) {
@@ -185,120 +185,125 @@
           });
         }
 
-        // Buborék szövegének összeállítása
-        function keszitPopupTartalmat(allapot) {
-          const hivojel = (allapot[1] || "").trim() || "Ismeretlen járat";
-          const orszag = allapot[2] || "Ismeretlen";
-          const magassagMeter = allapot[13] ?? allapot[7];
-          const sebessegMs = allapot[9];
-          const foldonVan = allapot[8];
+        // Buborék szövegének összeállítása az ADS-B v2 formátumból
+        function keszitPopupTartalmat(gep) {
+          const hivojel = (gep.flight || "").trim() || gep.r || "Ismeretlen járat";
+          const tipus = gep.t ? ` (${gep.t})` : "";
+          const lajstrom = gep.r || "Nincs adat";
+          const magassagLab = gep.alt_baro;
+          const sebessegCsomo = gep.gs;
 
-          const magassagSzoveg = foldonVan
-            ? "Földön tartózkodik"
-            : typeof magassagMeter === "number"
-              ? `${Math.round(magassagMeter).toLocaleString("hu-HU")} m`
-              : "Nincs adat";
+          const magassagSzoveg =
+            magassagLab === "ground"
+              ? "Földön tartózkodik"
+              : typeof magassagLab === "number"
+                ? `${Math.round(magassagLab * 0.3048).toLocaleString("hu-HU")} m (${magassagLab.toLocaleString("hu-HU")} ft)`
+                : "Nincs adat";
 
           const sebessegSzoveg =
-            typeof sebessegMs === "number"
-              ? `${Math.round(sebessegMs * 3.6)} km/h`
+            typeof sebessegCsomo === "number"
+              ? `${Math.round(sebessegCsomo * 1.852)} km/h`
               : "Nincs adat";
 
           return `
-            <div class="repulo-adat-cim">${hivojel}</div>
-            <div><strong>Ország:</strong> ${orszag}</div>
+            <div class="repulo-adat-cim">${hivojel}${tipus}</div>
+            <div><strong>Lajstromjel:</strong> ${lajstrom}</div>
             <div><strong>Magasság:</strong> ${magassagSzoveg}</div>
             <div><strong>Sebesség:</strong> ${sebessegSzoveg}</div>
           `;
         }
 
         async function frissitRepuloket() {
-          // Ha túl nagy a kizoomolás, nem kérünk le több tízezer gépet egyszerre
-          if (map.getZoom() < 4) {
-            repuloMarkerek.forEach((marker) => map.removeLayer(marker));
-            repuloMarkerek.clear();
-            return;
-          }
-
           if (folyamatbanLevoLekeres) {
             folyamatbanLevoLekeres.abort();
           }
           folyamatbanLevoLekeres = new AbortController();
 
-          // Csak a képernyőn látható terület határait kérjük le
+          // A térkép középpontja körüli sugár kiszámítása tengeri mérföldben (max 250 NM)
+          const kozep = map.getCenter();
           const bounds = map.getBounds();
-          const lamin = Math.max(-85, bounds.getSouth()).toFixed(4);
-          const lomin = Math.max(-180, bounds.getWest()).toFixed(4);
-          const lamax = Math.min(85, bounds.getNorth()).toFixed(4);
-          const lomax = Math.min(180, bounds.getEast()).toFixed(4);
+          const sugarMeter = kozep.distanceTo(bounds.getNorthEast());
+          const sugarNm = Math.min(250, Math.max(25, Math.round(sugarMeter / 1852)));
 
-          const url = `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`;
+          const lat = kozep.lat.toFixed(4);
+          const lon = kozep.lng.toFixed(4);
 
-          try {
-            const valasz = await fetch(url, {
-              signal: folyamatbanLevoLekeres.signal,
-            });
-            if (!valasz.ok) return;
+          // Elsődleges forrás: adsb.fi, tartalék: adsb.lol
+          const vegpontok = [
+            `https://opendata.adsb.fi/api/v3/lat/${lat}/lon/${lon}/dist/${sugarNm}`,
+            `https://api.adsb.lol/v2/point/${lat}/${lon}/${sugarNm}`,
+          ];
 
-            const adat = await valasz.json();
-            const gepek = Array.isArray(adat.states) ? adat.states : [];
-            const aktualisIcaoLista = new Set();
+          let gepek = null;
 
-            for (const gep of gepek) {
-              const icao = gep[0];
-              const lon = gep[5];
-              const lat = gep[6];
-              const irany = gep[10];
+          for (const url of vegpontok) {
+            try {
+              const valasz = await fetch(url, {
+                signal: folyamatbanLevoLekeres.signal,
+              });
+              if (!valasz.ok) continue;
+              const adat = await valasz.json();
+              if (Array.isArray(adat.ac)) {
+                gepek = adat.ac;
+                break;
+              }
+            } catch (hiba) {
+              if (hiba.name === "AbortError") return;
+            }
+          }
 
-              if (typeof lat !== "number" || typeof lon !== "number") continue;
+          if (!gepek) return;
 
-              aktualisIcaoLista.add(icao);
-              const pozicio = [lat, lon];
+          const aktualisHexLista = new Set();
 
-              if (repuloMarkerek.has(icao)) {
-                // Meglévő repülőgép frissítése
-                const marker = repuloMarkerek.get(icao);
-                marker.setLatLng(pozicio);
-                marker.setIcon(keszitRepuloIkont(irany));
-                if (marker.getPopup()) {
-                  marker.setPopupContent(keszitPopupTartalmat(gep));
-                }
-              } else {
-                // Új repülőgép felhelyezése a térképre
-                const marker = L.marker(pozicio, {
-                  icon: keszitRepuloIkont(irany),
+          for (const gep of gepek) {
+            const hex = gep.hex;
+            const lat = gep.lat;
+            const lon = gep.lon;
+            const irany = gep.track ?? gep.true_heading ?? gep.mag_heading ?? 0;
+
+            if (!hex || typeof lat !== "number" || typeof lon !== "number") continue;
+
+            aktualisHexLista.add(hex);
+            const pozicio = [lat, lon];
+
+            if (repuloMarkerek.has(hex)) {
+              const marker = repuloMarkerek.get(hex);
+              marker.setLatLng(pozicio);
+              marker.setIcon(keszitRepuloIkont(irany));
+              if (marker.getPopup()) {
+                marker.setPopupContent(keszitPopupTartalmat(gep));
+              }
+            } else {
+              const marker = L.marker(pozicio, {
+                icon: keszitRepuloIkont(irany),
+              })
+                .bindPopup(keszitPopupTartalmat(gep))
+                .on("popupopen", () => {
+                  kivalasztottHex = hex;
                 })
-                  .bindPopup(keszitPopupTartalmat(gep))
-                  .on("popupopen", () => {
-                    kivalasztottIcao = icao;
-                  })
-                  .on("popupclose", () => {
-                    if (kivalasztottIcao === icao) kivalasztottIcao = null;
-                  })
-                  .addTo(map);
+                .on("popupclose", () => {
+                  if (kivalasztottHex === hex) kivalasztottHex = null;
+                })
+                .addTo(map);
 
-                repuloMarkerek.set(icao, marker);
-                if (kivalasztottIcao === icao) {
-                  marker.openPopup();
-                }
+              repuloMarkerek.set(hex, marker);
+              if (kivalasztottHex === hex) {
+                marker.openPopup();
               }
             }
+          }
 
-            // A képernyőről már kirepült gépek eltávolítása
-            for (const [icao, marker] of repuloMarkerek.entries()) {
-              if (!aktualisIcaoLista.has(icao)) {
-                map.removeLayer(marker);
-                repuloMarkerek.delete(icao);
-              }
-            }
-          } catch (hiba) {
-            if (hiba.name !== "AbortError") {
-              console.warn("Hiba az élő repülőgép-adatok lekérésekor:", hiba);
+          // A tartományon kívülre került gépek eltávolítása
+          for (const [hex, marker] of repuloMarkerek.entries()) {
+            if (!aktualisHexLista.has(hex)) {
+              map.removeLayer(marker);
+              repuloMarkerek.delete(hex);
             }
           }
         }
 
-        // Induláskor azonnali lekérdezés, majd térképmozgatás után és 15 másodpercenként
+        // Induláskor azonnali lekérdezés, majd térképmozgatás után és 10 másodpercenként
         frissitRepuloket();
         setInterval(frissitRepuloket, FRISSITES_MS);
 
