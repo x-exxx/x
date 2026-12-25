@@ -91,7 +91,7 @@
         color: #111;
       }
 
-      /* Diagnosztikai állapotjelző a bal alsó sarokban */
+      /* Diszkrét állapotjelző a bal alsó sarokban */
       #allapot-jelzo {
         position: fixed;
         left: 10px;
@@ -116,7 +116,7 @@
         <p class="hibauzenet">A térképhez engedélyezni kell a JavaScriptet.</p>
       </noscript>
     </main>
-    <div id="allapot-jelzo">Adatok betöltése...</div>
+    <div id="allapot-jelzo">OpenSky csatlakozás...</div>
 
     <script
       src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
@@ -131,8 +131,8 @@
         const KEZDO_NAGYITAS = 5;
         // Erre a pontra közelít, ha a szám nagyobb 0-nál: [szélesség, hosszúság].
         const KEZDOPONT = [47.1625, 19.5033]; // Magyarország közepe
-        // Adatfrissítés gyakorisága ezredmásodpercben (10000 = 10 mp).
-        const FRISSITES_MS = 10000;
+        // Adatfrissítés gyakorisága ezredmásodpercben (15000 = 15 mp).
+        const FRISSITES_MS = 15000;
         // ===============================================
 
         const allapotJelzo = document.getElementById("allapot-jelzo");
@@ -158,11 +158,11 @@
           maxZoom: 19,
         });
 
-        // Az OpenStreetMap Standard térképcsempéi + ADS-B forrásmegjelölés.
+        // Az OpenStreetMap Standard térképcsempéi + OpenSky Network forrásmegjelölés.
         L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
           attribution:
-            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Adatok: <a href="https://adsb.lol">adsb.lol</a>',
+            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Adatok: <a href="https://opensky-network.org">OpenSky Network</a>',
           noWrap: true,
           bounds: worldBounds,
         }).addTo(map);
@@ -185,10 +185,10 @@
         window.addEventListener("resize", fitWorld);
         map.attributionControl.setPrefix(false);
 
-        // ===== VALÓS IDEJŰ REPÜLŐGÉP KÖVETÉS =====
+        // ===== VALÓS IDEJŰ REPÜLŐGÉP KÖVETÉS (KIZÁRÓLAG OPENSKY NETWORK) =====
         const repuloMarkerek = new Map();
         let folyamatbanLevoLekeres = null;
-        let kivalasztottId = null;
+        let kivalasztottIcao = null;
 
         function keszitRepuloIkont(irany) {
           const forgatas = typeof irany === "number" ? irany : 0;
@@ -205,243 +205,138 @@
           });
         }
 
-        function keszitPopupTartalmat(gep) {
-          const hivojel = gep.callsign || "Ismeretlen járat";
-          const extra = gep.extra || "Nincs adat";
-          const magassag = gep.magassag || "Nincs adat";
-          const sebesseg = gep.sebesseg || "Nincs adat";
+        function keszitPopupTartalmat(allapot) {
+          const hivojel = (allapot[1] || "").trim() || "Ismeretlen járat";
+          const orszag = allapot[2] || "Ismeretlen";
+          const magassagMeter = allapot[13] ?? allapot[7];
+          const sebessegMs = allapot[9];
+          const foldonVan = allapot[8];
+
+          const magassagSzoveg = foldonVan
+            ? "Földön tartózkodik"
+            : typeof magassagMeter === "number"
+              ? `${Math.round(magassagMeter).toLocaleString("hu-HU")} m`
+              : "Nincs adat";
+
+          const sebessegSzoveg =
+            typeof sebessegMs === "number"
+              ? `${Math.round(sebessegMs * 3.6)} km/h`
+              : "Nincs adat";
 
           return `
             <div class="repulo-adat-cim">${hivojel}</div>
-            <div><strong>Azonosító / Ország:</strong> ${extra}</div>
-            <div><strong>Magasság:</strong> ${magassag}</div>
-            <div><strong>Sebesség:</strong> ${sebesseg}</div>
+            <div><strong>Ország:</strong> ${orszag}</div>
+            <div><strong>Magasság:</strong> ${magassagSzoveg}</div>
+            <div><strong>Sebesség:</strong> ${sebessegSzoveg}</div>
           `;
         }
 
-        // 8 másodperces időkorláttal és részletes hibakóddal ellátott lekérés
-        async function gyorsFetch(nev, url, kulsoSignal) {
-          const belsoVezerlo = new AbortController();
-          const idozito = setTimeout(() => belsoVezerlo.abort(), 8000);
-
-          const megszakit = () => belsoVezerlo.abort();
-          if (kulsoSignal) {
-            if (kulsoSignal.aborted) {
-              clearTimeout(idozito);
-              throw new DOMException("Aborted", "AbortError");
-            }
-            kulsoSignal.addEventListener("abort", megszakit, { once: true });
-          }
-
-          try {
-            const valasz = await fetch(url, {
-              signal: belsoVezerlo.signal,
-            });
-            if (!valasz.ok) {
-              throw new Error(`${nev}: HTTP ${valasz.status}`);
-            }
-            const szoveg = await valasz.text();
-            let adat;
-            try {
-              adat = JSON.parse(szoveg);
-            } catch (_) {
-              throw new Error(`${nev}: hibás JSON`);
-            }
-            // Ha AllOrigins wrap-et használ, bontsuk ki a contents mezőt
-            if (adat && typeof adat.contents === "string") {
-              adat = JSON.parse(adat.contents);
-            }
-            return adat;
-          } catch (err) {
-            if (err.name === "AbortError") {
-              if (kulsoSignal && kulsoSignal.aborted) throw err;
-              throw new Error(`${nev}: időtúllépés`);
-            }
-            throw new Error(`${nev}: ${err.message || "CORS/hálózati tiltás"}`);
-          } finally {
-            clearTimeout(idozito);
-            if (kulsoSignal) {
-              kulsoSignal.removeEventListener("abort", megszakit);
-            }
-          }
-        }
-
-        function feldolgozAdsbV2(adat) {
-          if (!adat || !Array.isArray(adat.ac)) return null;
-          return adat.ac
-            .filter((g) => g.hex && typeof g.lat === "number" && typeof g.lon === "number")
-            .map((g) => ({
-              id: g.hex,
-              lat: g.lat,
-              lon: g.lon,
-              irany: g.track ?? g.true_heading ?? 0,
-              callsign: ((g.flight || "").trim() || g.r || g.hex) + (g.t ? ` (${g.t})` : ""),
-              extra: g.r || g.hex,
-              magassag:
-                g.alt_baro === "ground"
-                  ? "Földön"
-                  : typeof g.alt_baro === "number"
-                    ? `${Math.round(g.alt_baro * 0.3048).toLocaleString("hu-HU")} m`
-                    : "Nincs adat",
-              sebesseg:
-                typeof g.gs === "number"
-                  ? `${Math.round(g.gs * 1.852)} km/h`
-                  : "Nincs adat",
-            }));
-        }
-
-        function feldolgozOpenSky(adat) {
-          if (!adat || !Array.isArray(adat.states)) return null;
-          return adat.states
-            .filter((s) => s[0] && typeof s[5] === "number" && typeof s[6] === "number")
-            .map((s) => ({
-              id: s[0],
-              lat: s[6],
-              lon: s[5],
-              irany: typeof s[10] === "number" ? s[10] : 0,
-              callsign: (s[1] || "").trim() || s[0],
-              extra: s[2] || s[0],
-              magassag: s[8]
-                ? "Földön"
-                : typeof (s[13] ?? s[7]) === "number"
-                  ? `${Math.round(s[13] ?? s[7]).toLocaleString("hu-HU")} m`
-                  : "Nincs adat",
-              sebesseg:
-                typeof s[9] === "number"
-                  ? `${Math.round(s[9] * 3.6)} km/h`
-                  : "Nincs adat",
-            }));
-        }
-
-        async function lekerGepeket(kulsoSignal) {
-          const kozep = map.getCenter();
-          const bounds = map.getBounds();
-          const sugarMeter = kozep.distanceTo(bounds.getNorthEast());
-          const sugarNm = Math.min(250, Math.max(30, Math.round(sugarMeter / 1852)));
-
-          const lat = kozep.lat.toFixed(4);
-          const lon = kozep.lng.toFixed(4);
-
-          const lamin = Math.max(-85, bounds.getSouth()).toFixed(4);
-          const lomin = Math.max(-180, bounds.getWest()).toFixed(4);
-          const lamax = Math.min(85, bounds.getNorth()).toFixed(4);
-          const lomax = Math.min(180, bounds.getEast()).toFixed(4);
-
-          const adsbLolUrl = `https://api.adsb.lol/v2/point/${lat}/${lon}/${sugarNm}`;
-          const adsbFiUrl = `https://opendata.adsb.fi/api/v3/lat/${lat}/lon/${lon}/dist/${sugarNm}`;
-          const openSkyUrl = `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`;
-
-          const csatornak = [
-            {
-              nev: "adsb.lol",
-              url: adsbLolUrl,
-              parser: feldolgozAdsbV2,
-            },
-            {
-              nev: "adsb.fi",
-              url: adsbFiUrl,
-              parser: feldolgozAdsbV2,
-            },
-            {
-              nev: "AllOrigins",
-              url: `https://api.allorigins.win/get?url=${encodeURIComponent(adsbLolUrl)}`,
-              parser: feldolgozAdsbV2,
-            },
-            {
-              nev: "CorsProxy",
-              url: `https://corsproxy.io/?url=${encodeURIComponent(adsbLolUrl)}`,
-              parser: feldolgozAdsbV2,
-            },
-            {
-              nev: "OpenSky",
-              url: `https://api.allorigins.win/get?url=${encodeURIComponent(openSkyUrl)}`,
-              parser: feldolgozOpenSky,
-            },
-          ];
-
-          const hibak = [];
-
-          const probak = csatornak.map((cs) =>
-            gyorsFetch(cs.nev, cs.url, kulsoSignal)
-              .then((nyers) => {
-                const res = cs.parser(nyers);
-                if (!res) throw new Error(`${cs.nev}: üres válasz`);
-                return res;
-              })
-              .catch((e) => {
-                hibak.push(e.message);
-                throw e;
-              }),
-          );
-
-          try {
-            return await Promise.any(probak);
-          } catch (_) {
-            throw new Error(hibak.join(" | "));
-          }
-        }
-
         async function frissitRepuloket() {
+          if (map.getZoom() < 4) {
+            repuloMarkerek.forEach((marker) => map.removeLayer(marker));
+            repuloMarkerek.clear();
+            allapotJelzo.textContent = "Közelíts a repülőgépekhez";
+            return;
+          }
+
           if (folyamatbanLevoLekeres) {
             folyamatbanLevoLekeres.abort();
           }
           folyamatbanLevoLekeres = new AbortController();
           const aktualisSignal = folyamatbanLevoLekeres.signal;
 
+          const bounds = map.getBounds();
+          const lamin = Math.max(-85, bounds.getSouth()).toFixed(4);
+          const lomin = Math.max(-180, bounds.getWest()).toFixed(4);
+          const lamax = Math.min(85, bounds.getNorth()).toFixed(4);
+          const lomax = Math.min(180, bounds.getEast()).toFixed(4);
+
+          const openSkyUrl = `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`;
+
           try {
-            const gepek = await lekerGepeket(aktualisSignal);
+            let valasz = null;
+
+            // 1. Közvetlen OpenSky lekérés
+            try {
+              const r = await fetch(openSkyUrl, { signal: aktualisSignal });
+              if (r.ok) {
+                valasz = await r.json();
+              } else {
+                allapotJelzo.textContent = `OpenSky közvetlen HTTP ${r.status} – proxy próba...`;
+              }
+            } catch (e) {
+              if (e.name === "AbortError") return;
+            }
+
+            // 2. Ha a közvetlen OpenSky lekérést blokkolja a CORS, lekérjük nyílt proxy-n keresztül
+            if (!valasz) {
+              const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(openSkyUrl)}`;
+              const pr = await fetch(proxyUrl, { signal: aktualisSignal });
+              if (!pr.ok) {
+                throw new Error(`OpenSky proxy HTTP ${pr.status}`);
+              }
+              const csomag = await pr.json();
+              valasz = JSON.parse(csomag.contents);
+            }
 
             if (aktualisSignal.aborted) return;
 
-            const aktualisIdLista = new Set();
+            const gepek = Array.isArray(valasz.states) ? valasz.states : [];
+            const aktualisIcaoLista = new Set();
 
             for (const gep of gepek) {
-              aktualisIdLista.add(gep.id);
-              const pozicio = [gep.lat, gep.lon];
+              const icao = gep[0];
+              const lon = gep[5];
+              const lat = gep[6];
+              const irany = gep[10];
 
-              if (repuloMarkerek.has(gep.id)) {
-                const marker = repuloMarkerek.get(gep.id);
+              if (!icao || typeof lat !== "number" || typeof lon !== "number") continue;
+
+              aktualisIcaoLista.add(icao);
+              const pozicio = [lat, lon];
+
+              if (repuloMarkerek.has(icao)) {
+                const marker = repuloMarkerek.get(icao);
                 marker.setLatLng(pozicio);
-                marker.setIcon(keszitRepuloIkont(gep.irany));
+                marker.setIcon(keszitRepuloIkont(irany));
                 if (marker.getPopup()) {
                   marker.setPopupContent(keszitPopupTartalmat(gep));
                 }
               } else {
                 const marker = L.marker(pozicio, {
-                  icon: keszitRepuloIkont(gep.irany),
+                  icon: keszitRepuloIkont(irany),
                 })
                   .bindPopup(keszitPopupTartalmat(gep))
                   .on("popupopen", () => {
-                    kivalasztottId = gep.id;
+                    kivalasztottIcao = icao;
                   })
                   .on("popupclose", () => {
-                    if (kivalasztottId === gep.id) kivalasztottId = null;
+                    if (kivalasztottIcao === icao) kivalasztottIcao = null;
                   })
                   .addTo(map);
 
-                repuloMarkerek.set(gep.id, marker);
-                if (kivalasztottId === gep.id) {
+                repuloMarkerek.set(icao, marker);
+                if (kivalasztottIcao === icao) {
                   marker.openPopup();
                 }
               }
             }
 
-            for (const [id, marker] of repuloMarkerek.entries()) {
-              if (!aktualisIdLista.has(id)) {
+            for (const [icao, marker] of repuloMarkerek.entries()) {
+              if (!aktualisIcaoLista.has(icao)) {
                 map.removeLayer(marker);
-                repuloMarkerek.delete(id);
+                repuloMarkerek.delete(icao);
               }
             }
 
-            allapotJelzo.textContent = `${gepek.length} repülőgép a közelben`;
+            allapotJelzo.textContent = `OpenSky: ${gepek.length} repülőgép`;
           } catch (hiba) {
             if (!aktualisSignal.aborted) {
-              allapotJelzo.textContent = `Hiba: ${hiba.message}`;
+              allapotJelzo.textContent = `OpenSky hiba: ${hiba.message}`;
             }
           }
         }
 
-        // Induláskor azonnali lekérdezés, majd térképmozgatás után és 10 másodpercenként
         frissitRepuloket();
         setInterval(frissitRepuloket, FRISSITES_MS);
 
