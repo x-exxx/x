@@ -313,11 +313,434 @@
         MUSHCAP = 61,
         SUNFLOWER = 62,
         DAISY = 63;
-      const isOpaque = (b) => (b >= GRASS && b <= GRAYLOG) || (b >= PLANKS && b <= FARM) || b === PUMPKIN;
+      const isOpaque = (b) =>
+        (b >= GRASS && b <= GRAYLOG) || (b >= PLANKS && b <= FARM) || b === PUMPKIN || (b >= 64 && b !== 91);
       const isLeaf = (b) => (b >= OAKLEAF && b <= PINELEAF) || (b >= CHERRYLEAF && b <= MUSHCAP);
       const isPlant = (b) =>
-        (b >= TALLGRASS && b <= DFERNUP) || b === WHEAT || b === DEADBUSH || b >= SUNFLOWER;
-      const isSlab = (b) => b === GRASSH || b === SANDH || b === SNOWH || b === STONEH;
+        (b >= TALLGRASS && b <= DFERNUP) || b === WHEAT || b === DEADBUSH || (b >= SUNFLOWER && b <= DAISY);
+      const isSlab = (b) => b === GRASSH || b === SANDH || b === SNOWH || b === STONEH || b === 91;
+      // ---------- álomtémák: keverőzsák (shuffle bag) ----------
+      // 0 erdő, 1 cseresznyevirágzás, 2 ősz, 3 gombaerdő, 4 sivatag, 5 hóvidék, 6 retro-jövő, 7 kaszinóutca,
+      // 8 óriások világa, 9 synthwave sivatag, 10 kristályvilág
+      const RETRO = 6,
+        VEGAS = 7,
+        ASPH = 64,
+        DARK = 65,
+        PINK = 66,
+        CYAN = 67,
+        GOLD = 68,
+        RED = 69,
+        PURP = 70,
+        GIANT = 8,
+        SYNTH = 9,
+        CRYSTAL = 10,
+        SYNB = 71,
+        MARBLE = 72,
+        MAG = 73, // 74-től: matt (nem világító) színes blokkok
+        BLADE = 74,
+        BLADE2 = 75,
+        IVORY = 76,
+        EBONY = 77,
+        CAPR = 78,
+        CAPB = 79,
+        CAPO = 80,
+        ROCK = 81,
+        ROCK2 = 82,
+        LIB = 11,
+        CLOCK = 12,
+        BOOK = 83,
+        WOOD = 84,
+        COPPER = 85,
+        BRONZE = 86,
+        BRASS = 87,
+        OSAND = 88,
+        OROCK = 89,
+        MARB = 90,
+        MARBH = 91,
+        CACT = 92,
+        TRUNK = 93,
+        LANT = 94, // innen: önfénylő
+        WINA = 95,
+        WINB = 96,
+        WINC = 97;
+      const TINT = {
+        [ASPH]: [0.09, 0.09, 0.11],
+        [DARK]: [0.14, 0.13, 0.22],
+        [PINK]: [1, 0.16, 0.68],
+        [CYAN]: [0.1, 0.95, 1],
+        [GOLD]: [1, 0.76, 0.14],
+        [RED]: [1, 0.22, 0.18],
+        [PURP]: [0.68, 0.25, 1],
+        [SYNB]: [0.24, 0.05, 0.4],
+        [MARBLE]: [0.96, 0.94, 1],
+        [MAG]: [1, 0.12, 0.85],
+        [BLADE]: [0.38, 0.72, 0.22],
+        [BLADE2]: [0.52, 0.84, 0.28],
+        [IVORY]: [0.95, 0.91, 0.8],
+        [EBONY]: [0.19, 0.16, 0.17],
+        [CAPR]: [0.9, 0.18, 0.16],
+        [CAPB]: [0.24, 0.48, 0.95],
+        [CAPO]: [1, 0.62, 0.1],
+        [ROCK]: [0.46, 0.25, 0.66],
+        [ROCK2]: [0.34, 0.17, 0.52],
+        [BOOK]: [1, 1, 1], [WOOD]: [0.52, 0.4, 0.33], [COPPER]: [0.86, 0.47, 0.28],
+        [BRONZE]: [0.62, 0.43, 0.2], [BRASS]: [1, 0.79, 0.3], [OSAND]: [1, 0.62, 0.36],
+        [OROCK]: [0.82, 0.4, 0.27], [MARB]: [1, 0.97, 0.92], [MARBH]: [1, 0.97, 0.92],
+        [CACT]: [0.85, 1, 0.75], [TRUNK]: [0.7, 0.5, 0.32], [LANT]: [1, 0.9, 0.55],
+        [WINA]: [0.65, 0.75, 1], [WINB]: [1, 0.55, 0.9], [WINC]: [0.45, 1, 0.9],
+      };
+      const SPAN = 160; // ennyit kell eltávolodni egy témában, mielőtt a horizonton megjelenik a következő
+      let bag = [],
+        lastDrawn = -1;
+      function drawTheme() {
+        if (!bag.length) {
+          bag = [0, 1, 2, 3, 4, 5, RETRO, VEGAS, GIANT, SYNTH, CRYSTAL, LIB, CLOCK];
+          for (let i = bag.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [bag[i], bag[j]] = [bag[j], bag[i]];
+          }
+          // két zsák határán se jöjjön kétszer ugyanaz
+          if (bag[bag.length - 1] === lastDrawn) bag.unshift(bag.pop());
+        }
+        return (lastDrawn = bag.pop());
+      }
+      let frontier = drawTheme(); // az újonnan felfedezett chunkok témája
+      const themes = new Map(); // chunk -> téma (ami egyszer megjelent, az megmarad)
+      function chunkTheme(cx, cz) {
+        const k = cx + ',' + cz;
+        let t = themes.get(k);
+        if (t === undefined) themes.set(k, (t = frontier));
+        return t;
+      }
+      const themeAt = (x, z) => chunkTheme(Math.floor(x) >> 4, Math.floor(z) >> 4);
+      // távolság a legközelebbi sík (városi) chunktól: a természetes terep efelé kisimul
+      function flatDist(x, z, test = (t) => t >= RETRO) {
+        let s = 16;
+        for (let a = (x >> 4) - 1; a <= (x >> 4) + 1; a++)
+          for (let b = (z >> 4) - 1; b <= (z >> 4) + 1; b++)
+            if (test(chunkTheme(a, b)))
+              s = Math.min(
+                s,
+                Math.hypot(
+                  Math.max(a * 16 - x, 0, x - a * 16 - 15),
+                  Math.max(b * 16 - z, 0, z - b * 16 - 15),
+                ),
+              );
+        return s;
+      }
+      // Az új városok: utcarács, az épületeken 3 blokk széles és 3 blokk magas átjáróval.
+      function dreamCity(x, z, t, put) {
+        const P = t === RETRO ? 16 : 24,
+          mx = ((x % P) + P) % P,
+          mz = ((z % P) + P) % P,
+          gx = Math.floor(x / P),
+          gz = Math.floor(z / P),
+          r = hash(gx, gz, 990);
+        if (mx < 6 || mz < 6) {
+          if (t === RETRO) {
+            if ((mx === 0 || mx === 5) && mz >= 6) return PINK;
+            if ((mz === 0 || mz === 5) && mx >= 6) return CYAN;
+          } else if ((mx === 2 && mz % 4 < 2) || (mz === 2 && mx % 4 < 2)) return GOLD;
+          return ASPH;
+        }
+        if (t === VEGAS && r < 0.3) {
+          // óriás aranypiramis
+          const d = Math.floor(Math.max(Math.abs(mx - 14.5), Math.abs(mz - 14.5)));
+          for (let y = 1; y <= (9 - d) * 2; y++) put(y, GOLD);
+          return GOLD;
+        }
+        const lo = t === RETRO ? 7 : 8,
+          hi = P - (t === RETRO ? 2 : 3),
+          mid = (lo + hi) >> 1;
+        if (mx < lo || mx > hi || mz < lo || mz > hi) return DARK;
+        const top = 7 + Math.floor(hash(gx, gz, 991) * 12),
+          wallX = mx === lo || mx === hi,
+          wallZ = mz === lo || mz === hi,
+          passage = Math.abs(mx - mid) <= 1;
+        for (let y = 1; y <= top; y++) {
+          if (passage && y <= 3) continue;
+          if (!wallX && !wallZ && y !== 4 && y !== top) continue;
+          let id = DARK;
+          if (t === RETRO) {
+            if ((wallX && wallZ) || y % 4 === 0 || y === top) id = r < 0.5 ? PINK : CYAN;
+          } else if (y === 4 || y === top || (wallX && wallZ)) id = GOLD;
+          else if (y % 2) id = [RED, PURP, CYAN, PINK][(mx + mz + y + gx) & 3];
+          put(y, id);
+        }
+        return DARK;
+      }
+      // ---------- új álomtájak ----------
+      const mod = (a, n) => ((a % n) + n) % n;
+      // Kristályvilág domborzata: teljes blokkos sziklalépcsők, a témahatárnál sík szintre simulva
+      function crystalHH(x, z) {
+        const d = flatDist(x, z, (t) => t !== CRYSTAL),
+          n = vnoise(x / 24, z / 24, 1100) * 5 + vnoise(x / 9, z / 9, 1101) * 1.5;
+        return FLAT + 2 * Math.round(n * ss(0, 16, d));
+      }
+      // A fűszálak 5 blokkos rácson állnak, 0..1 eltolással: köztük mindig marad legalább 3 blokk.
+      function blade(x, z) {
+        const gx = Math.floor(x / 5),
+          gz = Math.floor(z / 5);
+        if (x !== gx * 5 + (hash(gx, gz, 1000) < 0.5 ? 0 : 1)) return 0;
+        if (z !== gz * 5 + (hash(gx, gz, 1001) < 0.5 ? 0 : 1)) return 0;
+        // az óriás tárgyak körül nincs fű
+        const reserved =
+          Math.abs(mod(x, 20) - 10) <= 7 &&
+          Math.abs(mod(z, 20) - 10) <= 7 &&
+          hash(Math.floor(x / 20), Math.floor(z / 20), 1002) < 0.75;
+        return reserved || hash(gx, gz, 1003) > 0.75 ? 0 : 10 + Math.floor(hash(gx, gz, 1004) * 6);
+      }
+      // sakkbábuk sugara magasságonként: gyalog, bástya, király
+      const CHESS = [
+        [4, 4, 3, 2, 2, 2, 2, 3.2, 1.5, 2.3, 2.7, 2.3, 1.2],
+        [4, 4, 3, 2.8, 2.8, 2.8, 2.8, 2.8, 2.8, 2.8, 4, 4],
+        [4, 4, 3, 2.5, 2, 2, 2, 2, 2, 2, 3.2, 2, 2.3, 2.8, 3.2, 1.5],
+      ];
+      function giantLand(x, z, put) {
+        const gx = Math.floor(x / 20),
+          gz = Math.floor(z / 20),
+          a = mod(x, 20) - 10,
+          b = mod(z, 20) - 10,
+          au = Math.abs(a),
+          av = Math.abs(b),
+          r = hash(gx, gz, 1002),
+          q = hash(gx, gz, 1005),
+          ring = Math.hypot(a, b);
+        const own = blade(x, z),
+          lean = blade(x - 1, z);
+        for (let y = 1; y <= own; y++) put(y, y > own * 0.6 ? BLADE2 : BLADE);
+        for (let y = lean - 2; lean && y <= lean + 1; y++) put(y, BLADE2); // lehajló hegy
+        if (r < 0.3) {
+          // óriásgomba
+          const h = 8 + Math.floor(q * 4),
+            cap = [CAPR, CAPB, CAPO][Math.floor(hash(gx, gz, 1006) * 3)];
+          if (au <= 1 && av <= 1) for (let y = 1; y <= h; y++) put(y, IVORY);
+          [7, 6.2, 4.8, 2.8].forEach((R, i) => {
+            if (ring <= R) put(h + 1 + i, i && hash(x >> 1, z >> 1, 1007 + i) < 0.17 ? IVORY : cap);
+          });
+        } else if (r < 0.5) {
+          // óriásszék: a lábak között 5 blokk széles, 6 blokk magas az átjáró
+          if (au >= 3 && au <= 4 && av >= 3 && av <= 4) for (let y = 1; y <= 6; y++) put(y, PLANKS);
+          if (au <= 4 && av <= 4) {
+            put(7, PLANKS);
+            put(8, q < 0.5 ? CAPR : PLANKS);
+          }
+          if (b === -4 && au <= 4)
+            for (let y = 9; y <= 17; y++) if (au >= 3 || au === 0 || y >= 15) put(y, PLANKS);
+        } else if (r < 0.75) {
+          const kind = Math.floor(q * 3),
+            prof = CHESS[kind],
+            col = hash(gx, gz, 1008) < 0.5 ? IVORY : EBONY;
+          prof.forEach((R, i) => {
+            if (ring <= R + 0.3) put(i + 1, col);
+          });
+          if (kind === 1 && ring > 2.8 && ring <= 4.3 && (a + b) & 1) put(13, col);
+          if (kind === 2 && b === 0) {
+            if (!a) for (let y = 17; y <= 20; y++) put(y, col);
+            if (au === 1) put(19, col);
+          }
+        }
+        return 0; // a talaj fű marad
+      }
+      function crystalLand(x, z, put) {
+        const gx = Math.floor(x / 14),
+          gz = Math.floor(z / 14),
+          a = mod(x, 14) - 6 - Math.floor(hash(gx, gz, 1040) * 3),
+          b = mod(z, 14) - 6 - Math.floor(hash(gx, gz, 1041) * 3);
+        if (hash(gx, gz, 1042) < 0.65) {
+          const col = hash(gx, gz, 1043) < 0.5 ? CYAN : MAG,
+            h = 9 + Math.floor(hash(gx, gz, 1044) * 9),
+            m = Math.abs(a) + Math.abs(b);
+          let top = m <= 2 ? h - m * 2 : 0;
+          if (a === 3 && b === 1) top = 4 + (h % 4);
+          if (a === -2 && b === -2) top = 3 + (h % 3);
+          for (let y = 1; y <= top; y++) put(y, col);
+        }
+        return vnoise(x / 6, z / 6, 1102) < 0.5 ? ROCK : ROCK2;
+      }
+      // ---------- Retro-jövő: neonváros ----------
+      function retroLand(x, z, put) {
+        const mx = mod(x, 24), mz = mod(z, 24), gx = Math.floor(x / 24), gz = Math.floor(z / 24),
+          road = mx < 6 || mz < 6, inX = mx >= 9 && mx <= 21, inZ = mz >= 9 && mz <= 21,
+          wall = [WINA, WINB, WINC][Math.floor(hash(gx, gz, 990) * 3)],
+          neon = hash(gx, gz, 992) < 0.5 ? PINK : CYAN, top = 16 + Math.floor(hash(gx, gz, 991) * 19);
+        // csőalagút (x irány, 8 m szabad hely alatta) és korlátos híd (z irány, 13 m)
+        const tube = !inX && mz >= 13 && mz <= 17, span = !inZ && mx >= 13 && mx <= 17;
+        if (tube) for (let y = 9; y <= 12; y++)
+          if (y === 9 || y === 12 || mz === 13 || mz === 17) {
+            if (y === 9 || y === 12) put(y, mod(x, 4) ? DARK : CYAN);
+            else if (!mod(x, 4)) put(y, CYAN);
+          }
+        if (span) { put(14, DARK); if (mx === 13 || mx === 17) put(15, PINK); }
+        if (inX && inZ) {
+          const wx = mx === 9 || mx === 21, wz = mz === 9 || mz === 21;
+          const passage = Math.abs(mx - 15) <= 1 || Math.abs(mz - 15) <= 1;
+          for (let y = 1; y <= top; y++) {
+            if (passage && y <= 3) continue;
+            if (wx || wz) put(y, (wx && wz) || y === top || y === 4 ? neon : wall);
+            else if (y === 4 || y === top) put(y, DARK);
+          }
+          if (mx >= 14 && mx <= 16 && mz >= 14 && mz <= 16) // tetőfelépítmény, antenna
+            for (let y = top + 1; y <= top + (mx === 15 && mz === 15 ? 5 : 2); y++) put(y, y > top + 2 ? RED : neon);
+          return DARK;
+        }
+        // neonreklámok a homlokzaton
+        if ((mx === 8 && mz >= 10 && mz <= 12) || (mz === 22 && mx >= 18 && mx <= 20))
+          for (let y = 5; y <= 8 + (gx & 3); y++) put(y, (mx + mz + y) & 1 ? (neon === PINK ? GOLD : PINK) : RED);
+        if (mx === 7 && (mz === 7 || mz === 19)) { // utcai lámpa
+          for (let y = 1; y <= 4; y++) put(y, EBONY);
+          put(5, LANT);
+        }
+        if (mz === 7 && mx >= 11 && mx <= 13) put(1, mx === 12 ? PLANKS : EBONY); // padok
+        if (mx === 7 && mz >= 14 && mz <= 16) put(1, mz === 15 ? PLANKS : EBONY);
+        if (road) return (mx === 0 || mx === 5) && mz >= 6 ? PINK : (mz === 0 || mz === 5) && mx >= 6 ? CYAN : ASPH;
+        return DARK;
+      }
+      // ---------- Naplementés Márványromok ----------
+      const templeCell = (x, z) => hash(Math.floor(x / 32), Math.floor(z / 32), 1020) < 0.55;
+      const templeD = (x, z) => Math.max(Math.abs(mod(x, 32) - 16), Math.abs(mod(z, 32) - 16));
+      function ruinHH(x, z) { // fél blokkos, bejárható lépcsők
+        if (!templeCell(x, z)) return FLAT;
+        const s = Math.max(0, Math.min(4, 13 - templeD(x, z)));
+        return FLAT + Math.min(s, Math.floor(flatDist(x, z, (t) => t !== SYNTH) / 2));
+      }
+      function ruinLand(x, z, put) {
+        const au = Math.abs(mod(x, 32) - 16), av = Math.abs(mod(z, 32) - 16), d = Math.max(au, av);
+        if (templeCell(x, z)) {
+          const gx = Math.floor(x / 32), gz = Math.floor(z / 32), two = hash(gx, gz, 1021) < 0.5;
+          if (d === 8 && !(au % 4) && !(av % 4)) {
+            put(1, MARB);
+            for (let y = 2; y <= 7; y++) put(y, MARB);
+          }
+          if (d <= 9) put(8, MARB);
+          if (d <= 7) put(9, MARB);
+          if (two) {
+            if (d === 4 && !(au % 4) && !(av % 4)) for (let y = 10; y <= 13; y++) put(y, MARB);
+            if (d <= 5) put(14, MARB);
+            if (d <= 3) put(15, MARB);
+            if (au <= 1) put(16, MARB);
+          } else {
+            if (au <= 5 && d <= 7) put(10, MARB);
+            if (au <= 2 && d <= 7) put(11, MARB);
+          }
+          return d <= 12 ? MARB : OSAND;
+        }
+        const cx = Math.floor(x / 8), cz = Math.floor(z / 8), a = mod(x, 8) - 4, b = mod(z, 8) - 4,
+          r = hash(cx, cz, 1022), h = Math.floor(hash(cx, cz, 1023) * 4);
+        if (r < 0.25) { // pálmafa
+          const top = 8 + h, m = Math.max(Math.abs(a), Math.abs(b));
+          if (!m) { for (let y = 1; y <= top; y++) put(y, TRUNK); put(top + 1, ACACIALEAF); }
+          else if (!a || !b || Math.abs(a) === Math.abs(b)) put(m === 3 ? top - 1 : top, ACACIALEAF);
+        } else if (r < 0.4) { // óriáskaktusz
+          if (!a && !b) for (let y = 1; y <= 9 + h; y++) put(y, CACT);
+          if (!b && Math.abs(a) <= 2 && a) {
+            const at = a < 0 ? 5 : 6;
+            put(at, CACT);
+            if (Math.abs(a) === 2) for (let y = at + 1; y <= at + 3; y++) put(y, CACT);
+          }
+        } else if (r < 0.55) { // sziklacsoport
+          const m = Math.abs(a) + Math.abs(b);
+          for (let y = 1; y <= h + 1 - m; y++) put(y, OROCK);
+        }
+        return vnoise(x / 7, z / 7, 1024) > 0.68 ? OROCK : OSAND;
+      }
+      // ---------- Végtelen Könyvtár (bináris fa labirintus: mindig átjárható) ----------
+      function libraryLand(x, z, put) {
+        const mx = mod(x, 12), mz = mod(z, 12), gx = Math.floor(x / 12), gz = Math.floor(z / 12),
+          h = 8 + Math.floor(hash(gx, gz, 1200) * 5), west = mx < 2, north = mz < 2;
+        if (west && north) for (let y = 1; y <= 12; y++) put(y, WOOD);
+        else if (west || north) {
+          const s = west ? mz : mx, q = hash(gx, gz, 1201) < 0.5,
+            open = (west ? q : !q) || hash(gx, gz, west ? 1202 : 1203) < 0.3;
+          for (let y = 1; y <= h; y++) {
+            if (open && s >= 5 && s <= 8 && (y <= 3 || (y === 4 && (s === 6 || s === 7)))) continue;
+            const arch = open && s >= 4 && s <= 9 && y <= 5;
+            put(y, arch || y === h ? WOOD : BOOK);
+          }
+        } else if (mx === 6 && mz === 7) { // lebegő lámpás
+          const y = 9 + Math.floor(hash(gx, gz, 1204) * 6);
+          put(y, LANT);
+          put(y + 1, EBONY);
+        }
+        return WOOD;
+      }
+      // ---------- Óramű-világ ----------
+      function clockLand(x, z, put) {
+        const a = mod(x, 32) - 16, b = mod(z, 32) - 16, au = Math.abs(a), av = Math.abs(b), d = Math.max(au, av);
+        if (d <= 3) { // óratorony, 3x3-as átjárókkal
+          for (let y = 1; y <= 26; y++) {
+            if (y <= 3 && (au <= 1 || av <= 1)) continue;
+            if (d < 3) continue;
+            let id = au === 3 && av === 3 ? BRASS : y % 7 === 4 ? BRONZE : COPPER;
+            const u = au === 3 ? b : a, v = y - 20, rr = Math.hypot(u, v);
+            if (y >= 17 && y <= 23 && au !== av) {
+              if (rr <= 3.2) id = (!u && v >= 0) || (!v && u >= 0 && u < 3) ? EBONY : IVORY;
+            }
+            put(y, id);
+          }
+          for (let k = 0; k <= 3; k++) if (d <= 3 - k) put(27 + k, BRASS);
+        } else if (av <= 2) { // fémhíd a tornyok között
+          put(9, au % 4 ? BRONZE : BRASS);
+          if (av === 2) put(10, COPPER);
+        } else if (au === 10 && av === 10) { // csőoszlop
+          for (let y = 1; y <= 6; y++) put(y, y % 3 ? COPPER : BRASS);
+          put(7, LANT);
+        }
+        return !(mod(x, 4) && mod(z, 4)) ? BRONZE : COPPER;
+      }
+      // forgó fogaskerekek (kockákból)
+      const gears = new Map(), cube = new THREE.BoxGeometry(1, 1, 1);
+      cube.setAttribute('color', new THREE.Float32BufferAttribute(
+        [0.65, 0.65, 1, 0.5, 0.85, 0.75].flatMap((v) => Array(12).fill(v)), 3));
+      const gearMats = [0xe0a23c, 0xc46c3c, 0xffd060].map(
+        (color) => new THREE.MeshBasicMaterial({ color, vertexColors: true }));
+      function makeGear(r, mat) {
+        const pts = [];
+        for (let i = -r - 2; i <= r + 2; i++)
+          for (let j = -r - 2; j <= r + 2; j++) {
+            const d = Math.hypot(i, j), ang = Math.atan2(j, i);
+            const tooth = d <= r + 1.6 && Math.cos(ang * (r + 3)) > 0.2;
+            if (d <= 1.6 || (d > r - 1.5 && (d <= r + 0.3 || tooth)) || (d < r && (Math.abs(i) < 1 || Math.abs(j) < 1)))
+              pts.push([i, j]);
+          }
+        const m = new THREE.InstancedMesh(cube, mat, pts.length), M4 = new THREE.Matrix4();
+        pts.forEach(([i, j], n) => m.setMatrixAt(n, M4.makeTranslation(i, j, 0)));
+        m.frustumCulled = false;
+        return m;
+      }
+      function updateGears(t) {
+        const px = Math.round(player.x / 32), pz = Math.round(player.z / 32), keep = new Set();
+        for (let i = px - 3; i <= px + 3; i++)
+          for (let j = pz - 3; j <= pz + 3; j++)
+            for (const air of [0, 1]) {
+              const x = i * 32 + (air ? 0 : 0.5), z = j * 32 + (air ? 0 : 0.5);
+              if (themes.get((Math.floor(x) >> 4) + ',' + (Math.floor(z) >> 4)) !== CLOCK) continue;
+              const k = i + ',' + j + ',' + air;
+              keep.add(k);
+              let g = gears.get(k);
+              if (!g) {
+                g = new THREE.Group();
+                g.add(makeGear(air ? 6 : 8, gearMats[mod(i + j * 2 + air, 3)]));
+                if (air) {
+                  g.position.set(x, FLAT / 2 + 18, z);
+                  g.rotation.y = (mod(i + j, 2) * Math.PI) / 2;
+                } else {
+                  g.position.set(x, FLAT / 2 + 0.01, z);
+                  g.rotation.x = -Math.PI / 2;
+                  g.scale.z = 0.04; // a talajba süllyesztve, nem akadály
+                }
+                scene.add(g);
+                gears.set(k, g);
+              }
+              g.children[0].rotation.z = (t / 9000) * ((i + j + air) & 1 ? 1 : -1);
+            }
+        for (const [k, g] of gears)
+          if (!keep.has(k)) {
+            scene.remove(g);
+            g.children[0].dispose();
+            gears.delete(k);
+          }
+      }
       // ---------- textúrák (16x16 pixelrajz, vanilla színvilág) ----------
       function rng(s) {
         return () => {
@@ -830,9 +1253,28 @@
             for (let y = -3; y <= 3; y++)
               if (Math.abs(x) + Math.abs(y) <= 4) set(8 + x, 5 + y, Math.hypot(x, y) < 2 ? heart : petal);
         });
+      painters[64] = tile(300, (set, R) => { // könyvek polcon
+        for (let y0 = 0; y0 < 16; y0 += 8)
+          for (let x = 0, w = 0, c, t; x < 16; x++, w--) {
+            if (w <= 0) {
+              w = 1 + Math.floor(R() * 3);
+              c = pick(R, ['#b8332c', '#2f62b8', '#2f8a4a', '#d49a22', '#7a3f9c', '#1f8d93', '#c9602a']);
+              t = Math.floor(R() * 3);
+            }
+            for (let y = 0; y < 8; y++) set(x, y0 + y, y === 7 ? '#6b4526' : y < t ? '#24160d' : y === t + 2 ? '#f0d890' : c);
+          }
+      });
+      for (const [i, fn] of [
+        [65, (x, y) => (x % 4 && y % 5 > 1 ? ((x >> 2) * 7 + (y / 5 | 0) * 3) % 5 ? '#fff6b0' : '#263050' : '#50546c')],
+        [66, (x, y) => (x % 15 === 0 || y % 15 === 0 ? '#8a8a8a' : (x === 2 || x === 13) && (y === 2 || y === 13) ? '#666666' : '#e8e8e8')],
+        [67, (x, y) => (y % 6 < 3 ? (x % 8 === 0 ? '#50546c' : '#d8fbff') : '#44485e')],
+      ])
+        painters[i] = tile(i, (set) => {
+          for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) set(x, y, fn(x, y));
+        });
       const atlasCanvas = document.createElement('canvas');
-      atlasCanvas.width = 256; // 32 px-es cellák: 16 px minta + 8 px védőszegély
-      atlasCanvas.height = 256;
+      atlasCanvas.width = 512; // 32 px-es cellák: 16 px minta + 8 px védőszegély
+      atlasCanvas.height = 512;
       {
         const g = atlasCanvas.getContext('2d');
         painters.forEach((d, i) => {
@@ -854,7 +1296,7 @@
       // Mipmap: a távoli mintákhoz kicsinyített változatok. Az átlátszó pontok nem keverednek a színbe,
       // és a lomb, fű, nád nem fogy el a távolban (35% fedettségtől a pont látható marad).
       atlas.mipmaps = [atlasCanvas];
-      for (let src = atlasCanvas; src.width > 1;) {
+      for (let src = atlasCanvas; src.width > 1; ) {
         const n = src.width / 2,
           c = document.createElement('canvas');
         c.width = n;
@@ -885,14 +1327,14 @@
       }
       const EPS = 0.0005,
         TILEUV = [];
-      for (let t = 0; t < 64; t++) {
+      for (let t = 0; t < 68; t++) {
         const c = t % 8,
           r = Math.floor(t / 8);
         TILEUV[t] = [
-          (c * 32 + 8) / 256 + EPS,
-          1 - (r * 32 + 24) / 256 + EPS,
-          (c * 32 + 24) / 256 - EPS,
-          1 - (r * 32 + 8) / 256 - EPS,
+          (c * 32 + 8) / 512 + EPS,
+          1 - (r * 32 + 24) / 512 + EPS,
+          (c * 32 + 24) / 512 - EPS,
+          1 - (r * 32 + 8) / 512 - EPS,
         ];
       }
       // blokk -> [teteje, alja, oldala]
@@ -929,6 +1371,10 @@
       BT[CHERRYLEAF] = [58, 58, 58];
       BT[AUTUMNLEAF] = [59, 59, 59];
       BT[MUSHCAP] = [60, 60, 60];
+      for (let id = ASPH; id <= ROCK2; id++) BT[id] = [46, 46, 46];
+      for (const [id, t] of [[BOOK, 64], [WOOD, 41], [COPPER, 66], [BRONZE, 66], [BRASS, 66], [OSAND, T.sand],
+        [OROCK, T.stone], [MARB, 49], [MARBH, 49], [CACT, 53], [TRUNK, 41], [LANT, 54], [WINA, 65], [WINB, 67], [WINC, 65]])
+        BT[id] = [t, t, t];
       const PT = []; // keresztsíkos növény -> csempe
       PT[SUNFLOWER] = 62;
       PT[DAISY] = 63;
@@ -985,6 +1431,8 @@
         transparent: true,
         depthWrite: false,
       });
+      const matG = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true }); // önfénylő
+      const matF = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true }); // villogó
       // ---------- terep ----------
       // Tavak: szabálytalan alakú, lapos aljú gödrök, körülöttük teljesen lapos part (a talajjal egy szintben
       // álló víz).
@@ -1024,11 +1472,12 @@
         return p.type ? Math.max(Math.abs(x - p.cx), Math.abs(z - p.cz)) - p.R : 1e9;
       }
       function biome(x, z) {
-        const p = siteAt(x, z);
+        const t = themeAt(x, z),
+          p = siteAt(x, z);
+        if (t >= RETRO) return 'plain';
         if (p.type === PYRAMID && Math.hypot(x - p.cx, z - p.cz) < 34 + vnoise(x / 9, z / 9, 901) * 12)
           return 'desert';
-        const c = vnoise(x / 240, z / 240, 900);
-        return c > 0.64 ? 'desert' : c < 0.32 ? 'snow' : 'plain';
+        return t === 4 ? 'desert' : t === 5 ? 'snow' : 'plain';
       }
       const isMoat = (u, v) => {
         const d = Math.max(Math.abs(u), Math.abs(v));
@@ -1036,6 +1485,14 @@
       };
       // Egy oszlop épületei: put(magasság a talaj fölött, blokk). Visszaadja a talaj burkolatát (vagy 0).
       function structure(x, z, put) {
+        const t = themeAt(x, z);
+        if (t === GIANT) return giantLand(x, z, put);
+        if (t === SYNTH) return ruinLand(x, z, put);
+        if (t === RETRO) return retroLand(x, z, put);
+        if (t === LIB) return libraryLand(x, z, put);
+        if (t === CLOCK) return clockLand(x, z, put);
+        if (t === CRYSTAL) return crystalLand(x, z, put);
+        if (t >= RETRO) return dreamCity(x, z, t, put);
         const p = siteAt(x, z),
           u = x - p.cx,
           v = z - p.cz,
@@ -1189,10 +1646,7 @@
           const cx = a * 56 + 12 + hash(a, b, 501) * 32,
             cz = b * 56 + 12 + hash(a, b, 502) * 32;
           p =
-            hash(a, b, 500) < 0.97 &&
-            hillMask(cx, cz) < 0.4 &&
-            siteE(cx, cz) > 40 &&
-            biome(cx, cz) !== 'desert'
+            hash(a, b, 500) < 0.97 && hillMask(cx, cz) < 0.4 && siteE(cx, cz) > 40
               ? { cx, cz, R: 10 + hash(a, b, 503) * 7, s: 510 + ((a * 7 + b * 13) & 63) }
               : { none: true };
           pondCache.set(k, p);
@@ -1225,6 +1679,15 @@
       // A helyszínek alatt sík a terep (hh = FLAT), körülötte fokozatosan simul a tájhoz.
       const FLAT = 2 * SEA + 2;
       function rawHH(x, z) {
+        const th = themeAt(x, z);
+        if (th === CRYSTAL) return crystalHH(x, z);
+        if (th === SYNTH) return ruinHH(x, z);
+        if (th >= RETRO) return FLAT;
+        const d = flatDist(x, z),
+          hh = oldHH(x, z);
+        return d < 16 ? Math.round(FLAT + (hh - FLAT) * ss(0, 16, d)) : hh;
+      }
+      function oldHH(x, z) {
         const p = siteAt(x, z),
           s = siteE(x, z);
         if (s <= 0) {
@@ -1240,7 +1703,7 @@
       }
       function natureHH(x, z) {
         const e = pondE(x, z);
-        if (e < 0) return 2 * SEA - 2; // lapos tómeder
+        if (e < 0 && themeAt(x, z) !== 4) return 2 * SEA - 2; // lapos tómeder
         const n =
           21 +
           (0.4 +
@@ -1312,6 +1775,7 @@
       const meadowK = (x, z) => ss(0, 5, -meadowE(x, z));
       function landOK(x, z) {
         return (
+          themeAt(x, z) < RETRO &&
           pondE(x, z) > 6 &&
           siteE(x, z) > 5 &&
           biome(x, z) !== 'desert' &&
@@ -1323,7 +1787,8 @@
       } // foltos erdők: sűrű ligetek és ritkás, nyílt tájak
       function treeCand(x, z) {
         const h = hash(x, z, 1);
-        if (h >= 0.12 || siteE(x, z) <= (siteAt(x, z).type === CASTLE ? 12 : 4)) return false;
+        if (themeAt(x, z) >= RETRO || h >= 0.12 || siteE(x, z) <= (siteAt(x, z).type === CASTLE ? 12 : 4))
+          return false;
         if (biome(x, z) === 'desert') return h < 0.004;
         const e = pondE(x, z);
         if (e <= 6 || meadowE(x, z) <= 3 || ((rawHH(x, z) + 1) >> 1) - 1 < SEA) return false;
@@ -1392,10 +1857,10 @@
       function treeKind(x, z) {
         if (biome(x, z) === 'snow') return hash(x, z, 312) < 0.7 ? K_SPRUCE : K_PINE;
         if (biome(x, z) === 'desert') return K_PALM;
-        if (vnoise(x / 90, z / 90, 960) > 0.72) return K_MUSHROOM;
-        const flora = vnoise(x / 130, z / 130, 950);
-        if (flora > 0.68) return K_CHERRY;
-        if (flora < 0.33) return K_AUTUMN;
+        const t = themeAt(x, z);
+        if (t === 1) return K_CHERRY;
+        if (t === 2) return K_AUTUMN;
+        if (t === 3) return K_MUSHROOM;
         const tn = vnoise(x / 110, z / 110, 310);
         if (hash(x, z, 311) < 0.4 && pondE(x, z) < 14) return K_WILLOW;
         const q = hash(x, z, 312);
@@ -1523,11 +1988,11 @@
         [0, 1],
       ];
       const newBuf = () => ({ p: [], c: [], u: [], i: [], n: 0 });
-      function pushQuad(buf, P, C, UV, flip) {
+      function pushQuad(buf, P, C, UV, flip, t = [1, 1, 1]) {
         const b = buf.n;
         for (let k = 0; k < 4; k++) {
           buf.p.push(P[k][0], P[k][1], P[k][2]);
-          buf.c.push(C[k], C[k], C[k]);
+          buf.c.push(C[k] * t[0], C[k] * t[1], C[k] * t[2]);
           buf.u.push(UV[k][0], UV[k][1]);
         }
         if (flip) buf.i.push(b + 1, b + 2, b + 3, b + 1, b + 3, b);
@@ -1600,7 +2065,7 @@
               B[at(lx, h + dy, lz)] = id;
               if (h + dy > builtY) builtY = h + dy;
             });
-            if (paving) B[at(lx, h, lz)] = odd && paving === SANDSTONE ? SANDH : paving;
+            if (paving) B[at(lx, h, lz)] = odd && paving === SANDSTONE ? SANDH : odd && paving === MARB ? MARBH : paving;
           }
         let hiY = Math.max(maxH + 3, builtY); // a kétblokkos növények és a nád tetejéig
         // lomb legalacsonyabb szintje: közvetlenül a karakter (BODY = 1,8 m) feje fölött, a lábnyom alatti és
@@ -1744,7 +2209,7 @@
                   dx = Math.round(Math.cos(a) * 3),
                   dz = Math.round(Math.sin(a) * 3),
                   y = b + tH - 5 + Math.floor(r(52 + q) * 2);
-                for (let px = 0, pz = 0; px !== dx || pz !== dz;) {
+                for (let px = 0, pz = 0; px !== dx || pz !== dz; ) {
                   if (Math.abs(dx - px) >= Math.abs(dz - pz)) px += Math.sign(dx - px);
                   else pz += Math.sign(dz - pz);
                   if (px !== dx || pz !== dz) put(ox + px, y, oz + pz, SPRUCELOG, true);
@@ -1813,7 +2278,7 @@
             const wx = X0 + lx,
               wz = Z0 + lz,
               h = hm[lz * SZ + lx];
-            if (h + 1 >= H - 4) continue;
+            if (h + 1 >= H - 4 || themeAt(wx, wz) >= RETRO) continue;
             const i = at(lx, h + 1, lz);
             if (B[i] !== AIR) continue;
             const ground = B[at(lx, h, lz)],
@@ -1907,7 +2372,9 @@
         // háló
         const O = newBuf(),
           C = newBuf(),
-          Wb = newBuf();
+          Wb = newBuf(),
+          G = newBuf(),
+          Fl = newBuf();
         // a háló csúcsai a chunk saját origójához képest vannak: nagy távolságon sem romlik a lebegőpontos
         // pontosság, és a hajszálnyi átfedés megmarad
         const OX = cx * CHUNK,
@@ -1990,7 +2457,9 @@
               const leaf = isLeaf(b),
                 slab = isSlab(b),
                 hg = slab ? 0.5 : 1,
-                buf = leaf ? C : O,
+                tint = TINT[b],
+                matte = b >= BLADE && b < LANT,
+                buf = leaf ? C : !tint || matte ? O : b === RED || b === PURP ? Fl : G,
                 tl = BT[b];
               for (let f = 0; f < 6; f++) {
                 const F = FACES[f],
@@ -2036,7 +2505,8 @@
                   const c = UVC[(k + rot) % 4];
                   UV.push([tu[0] + (tu[2] - tu[0]) * c[0], tv0 + (tu[3] - tv0) * c[1]]);
                 }
-                pushQuad(buf, P, cols, UV, cols[0] + cols[2] < cols[1] + cols[3]);
+                if (tint && !matte) cols.fill(F.sh); // a matt színek megkapják a fényt és az árnyékot
+                pushQuad(buf, P, cols, UV, cols[0] + cols[2] < cols[1] + cols[3], tint);
               }
             }
         const group = new THREE.Group();
@@ -2045,6 +2515,8 @@
           [O, matO],
           [C, matC],
           [Wb, matW],
+          [G, matG],
+          [Fl, matF],
         ]) {
           const g = mkGeo(buf);
           if (g) {
@@ -2092,7 +2564,8 @@
             if (d > R2) continue;
             const cx = px + dx,
               cz = pz + dz;
-            if (!chunks.has(cx + ',' + cz)) queue.push([d, cx, cz]);
+            const c = chunks.get(cx + ',' + cz);
+            if (!c || c.stale) queue.push([d, cx, cz]);
           }
         queue.sort((a, b) => a[0] - b[0]);
       }
@@ -2102,8 +2575,10 @@
         while (queue.length && (n < minCount || performance.now() - t0 < ms)) {
           const [, cx, cz] = queue.shift(),
             k = cx + ',' + cz;
-          if (!chunks.has(k)) {
+          const old = chunks.get(k);
+          if (!old || old.stale) {
             chunks.set(k, buildChunk(cx, cz));
+            if (old) disposeChunk(old);
             n++;
           }
         }
@@ -2127,7 +2602,12 @@
           }
         return m / 2;
       }
+      let gate = null;
       function blockedAt(x, z, F) {
+        if (gate) {
+          const [a, b] = gateLocal(x, z);
+          if (Math.abs(b) < 0.5 + PR && Math.abs(a) > 1.5 - PR && Math.abs(a) < 2.5 + PR) return true;
+        }
         const x0 = Math.floor(x - PR),
           x1 = Math.floor(x + PR),
           z0 = Math.floor(z - PR),
@@ -2206,6 +2686,8 @@
         }
       }
       findSpawn();
+      themes.clear(); // a kezdőhely keresése ne rögzítsen távoli témákat
+      bigCache.clear();
       player.F = standLevel(player.x, player.z);
       let camY = player.F + 1.62;
       updateChunks();
@@ -2471,6 +2953,32 @@
         cloud: [0.24, 0.3, 0.5],
       }; // éjszaka: kék holdfény, nagyjából a nappali fényerő fele
       const WARM = [0.95, 0.56, 0.3];
+      // témánként: [ködszín, ködszín erőssége, éjszaka mértéke, köd kezdete]
+      const MOODS = [
+        [[0.75, 0.85, 1], 0, 0, 0.55],
+        [[1, 0.77, 0.87], 0.65, 0, 0.5],
+        [[0.95, 0.7, 0.45], 0.6, 0, 0.5],
+        [[0.6, 0.52, 0.72], 0.65, 0, 0.35],
+        [[0.94, 0.83, 0.58], 0.65, 0, 0.6],
+        [[0.87, 0.9, 0.94], 0.75, 0, 0.35],
+        [[0.03, 0.07, 0.27], 1, 1, 0.35],
+        [[0.15, 0.05, 0.14], 1, 1, 0.4],
+        [[0.78, 0.88, 1], 0.3, 0, 0.6],
+        [[1, 0.55, 0.3], 0.8, 0, 0.6],
+        [[0.09, 0.02, 0.17], 1, 1, 0.45],
+        [[0.3, 0.17, 0.11], 0.9, 0.35, 0.5],
+        [[0.82, 0.6, 0.36], 0.75, 0, 0.55],
+      ];
+      const start = MOODS[frontier],
+        M = { c: [...start[0]], a: start[1], n: start[2], near: start[3] };
+      function setMood(k) {
+        const [c, a, n, near] = MOODS[gateTheme ?? frontier];
+        M.c = L3(M.c, c, k);
+        M.a += (a - M.a) * k;
+        M.n += (n - M.n) * k;
+        M.near += (near - M.near) * k;
+        scene.fog.near = FOGFAR * M.near;
+      }
       let lastPaint = -1e9,
         S = { twi: 0, fog: [0, 0, 0], zen: [0, 0, 0], sd: [1, 0, 0] };
       function paintSky() {
@@ -2515,8 +3023,9 @@
         const angle = celestialAngle(worldTime),
           sunY = Math.cos(angle),
           sd = [Math.sin(angle), sunY, 0];
-        const dayK = Math.max(0, Math.min(1, sunY * 2 + 0.5)),
-          twi = Math.max(0, 1 - Math.abs(sunY) / 0.4);
+        const fixed = { [SYNTH]: 0.85, [LIB]: 0.75, [CLOCK]: 0.9 }[gateTheme ?? frontier],
+          dayK = (fixed ?? Math.max(0, Math.min(1, sunY * 2 + 0.5))) * (1 - M.n),
+          twi = fixed ? 0 : Math.max(0, 1 - Math.abs(sunY) / 0.4) * (1 - M.n);
         horizon.constant = -camera.position.y;
         placeDisc(sunMesh, angle);
         const h = ss(0, 0.35, sunY);
@@ -2527,8 +3036,15 @@
         paintMoon(Math.abs(phase - 4) / 4);
         moonMesh.scale.x = phase > 0 && phase < 4 ? -1 : 1;
         // színek
-        const fog = L3(L3(NIGHT.hor, DAY.hor, dayK), WARM, twi * 0.5),
-          zen = L3(L3(NIGHT.zen, DAY.zen, dayK), [0.5, 0.35, 0.55], twi * 0.18);
+        const lum = M.n + (1 - M.n) * (0.2 + 0.8 * dayK), // éjjel a témaszín is sötétebb
+          mc = [M.c[0] * lum, M.c[1] * lum, M.c[2] * lum],
+          fog = L3(L3(L3(NIGHT.hor, DAY.hor, dayK), WARM, twi * 0.5), mc, M.a),
+          zen = L3(
+            L3(L3(L3(NIGHT.zen, DAY.zen, dayK), [0.5, 0.35, 0.55], twi * 0.18), mc, M.a * 0.45),
+            [0.005, 0.01, 0.05],
+            M.n,
+          );
+        sunMesh.visible = sunMesh.visible && M.n < 0.5;
         S = { twi, fog, zen, sd };
         scene.background.setRGB(fog[0], fog[1], fog[2]);
         scene.fog.color.setRGB(fog[0], fog[1], fog[2]);
@@ -2538,18 +3054,214 @@
         matC.color.setRGB(tn[0], tn[1], tn[2]);
         matW.color.setRGB(tn[0], tn[1], tn[2]);
         const ct = L3(NIGHT.cloud, DAY.cloud, dayK);
+        cloudMat.opacity = 0.85 * (1 - M.n);
         cloudMat.color.setRGB(ct[0], ct[1] * (1 - 0.12 * twi), ct[2] * (1 - 0.3 * twi));
         starMat.opacity = Math.max(0, Math.min(1, (0.6 - dayK) / 0.5));
         starPts.visible = starMat.opacity > 0.004; // nappal a csillagok ki sem rajzolódnak
         starTilt.rotation.z = -angle;
         sky.position.copy(camera.position);
         sunGroup.position.copy(camera.position);
+        dreamSun.position.copy(camera.position);
+        moons.position.copy(camera.position);
+        if (dreamSun.visible || moons.visible) moonMesh.visible = false;
+        if (dreamSun.visible) sunMesh.visible = false;
         starTilt.position.copy(camera.position);
         if (force || now - lastPaint > 120) {
           lastPaint = now;
           paintSky();
         }
       }
+      // ---------- synthwave nap és a kristályvilág holdjai ----------
+      function skyDisc(size, paint) {
+        const c = document.createElement('canvas');
+        c.width = c.height = 64;
+        paint(c.getContext('2d'));
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(size, size),
+          new THREE.MeshBasicMaterial({
+            map: pixTex(c),
+            alphaTest: 0.5,
+            fog: false,
+            depthWrite: false,
+            depthTest: false,
+            clippingPlanes: [horizon],
+          }),
+        );
+        m.renderOrder = -9;
+        m.frustumCulled = false;
+        return m;
+      }
+      // korong soronként; a gap() által jelölt sorok kimaradnak (csíkok)
+      const rows = (g, color, gap) => {
+        for (let y = 0; y < 64; y++) {
+          if (gap && gap(y)) continue;
+          const w = Math.floor(Math.sqrt(Math.max(0, 1024 - (y - 31.5) ** 2)));
+          g.fillStyle = color(y);
+          g.fillRect(32 - w, y, w * 2, 1);
+        }
+      };
+      const dreamSun = new THREE.Group(),
+        moons = new THREE.Group();
+      const sunDisc = skyDisc(120, (g) =>
+        rows(
+          g,
+          (y) => `rgb(255, ${Math.round(235 - y * 2.2)}, ${Math.round(70 - y * 0.6)})`,
+          (y) => y > 30 && (y - 31) % 7 < 1 + (y - 31) / 9,
+        ),
+      );
+      sunDisc.position.set(0, 30, -200);
+      dreamSun.add(sunDisc);
+      for (const [size, x, y, z, color] of [
+        [46, -80, 75, -170, '#7ff6ff'],
+        [28, 110, 105, -130, '#ff6ee0'],
+        [18, 150, 60, 110, '#c9a6ff'],
+      ]) {
+        const m = skyDisc(size, (g) => {
+          rows(g, () => color);
+          g.fillStyle = 'rgba(40, 10, 70, 0.35)';
+          for (const [cx, cy, s] of [[18, 20, 10], [38, 36, 14], [24, 46, 6]]) g.fillRect(cx, cy, s, s);
+        });
+        m.position.set(x, y, z);
+        m.lookAt(0, 0, 0);
+        moons.add(m);
+      }
+      dreamSun.visible = moons.visible = false;
+      scene.add(dreamSun, moons);
+      // ---------- Álom-kapuk ----------
+      const gateMat = new THREE.MeshBasicMaterial({ color: 0xbffcff, fog: false });
+      const veilMat = new THREE.MeshBasicMaterial({
+        color: 0xc9a6ff,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      function gateLocal(x, z) {
+        const dx = x - gate.x,
+          dz = z - gate.z;
+        return gate.alongX ? [dz, dx] : [dx, dz];
+      }
+      const gateAnchor = { x: player.x, z: player.z };
+      let spanAnchor = null,
+        gateTheme = null,
+        gateWait = 0;
+      function removeGate() {
+        scene.remove(gate.mesh);
+        gate.mesh.traverse((o) => o.geometry && o.geometry.dispose());
+        gate = null;
+      }
+      function tryGate() {
+        const fx = -Math.sin(player.heading),
+          fz = -Math.cos(player.heading),
+          alongX = Math.abs(fx) > Math.abs(fz),
+          x = Math.floor(player.x + fx * 28) + 0.5,
+          z = Math.floor(player.z + fz * 28) + 0.5,
+          level = surfHH(x, z);
+        // sík, szabad hely kell a kapunak és az előtte-utána lévő útnak
+        for (let a = -2; a <= 2; a++)
+          for (let b = -2; b <= 2; b++) {
+            const cx = Math.floor(x) + (alongX ? b : a),
+              cz = Math.floor(z) + (alongX ? a : b);
+            if (surfHH(cx, cz) !== level || !freeCell(cx, cz)) return;
+          }
+        const mesh = new THREE.Group();
+        const box = (w, h, px, py, mat, d = 0.6) => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+          m.position.set(px, py, 0);
+          mesh.add(m);
+        };
+        box(1, 3.5, -2, 1.75, gateMat);
+        box(1, 3.5, 2, 1.75, gateMat);
+        box(3, 0.5, 0, 3.25, gateMat); // belmagasság: 3 m, szélesség: 3 m
+        box(3, 3, 0, 1.5, veilMat, 0.02);
+        mesh.position.set(x, level / 2, z);
+        mesh.rotation.y = alongX ? Math.PI / 2 : 0;
+        scene.add(mesh);
+        gate = { x, z, alongX, mesh, side: 0 };
+      }
+      function passGate() {
+        const fx = -Math.sin(player.heading),
+          fz = -Math.cos(player.heading),
+          back = actions.backward ? -1 : 1;
+        if (frontier === themeAt(player.x, player.z)) frontier = drawTheme();
+        gateTheme = frontier;
+        const changed = [];
+        for (const k of themes.keys()) {
+          const [cx, cz] = k.split(',').map(Number),
+            ahead = back * ((cx * 16 + 8 - player.x) * fx + (cz * 16 + 8 - player.z) * fz);
+          if (ahead > 24 && themes.get(k) !== frontier) {
+            themes.set(k, frontier);
+            changed.push([cx, cz]);
+          }
+        }
+        for (const c of chunks.values())
+          if (changed.some(([x, z]) => Math.abs(x - c.cx) <= 2 && Math.abs(z - c.cz) <= 2)) c.stale = true;
+        bigCache.clear();
+        removeGate();
+        planChunks();
+        pump(0, 6);
+        setMood(1); // azonnali köd- és égváltás
+        updateSky(performance.now(), true);
+      }
+      function updateDream(dt) {
+        const here = themeAt(player.x, player.z);
+        if (gateTheme === here) gateTheme = null;
+        if (here !== frontier) spanAnchor = null;
+        else if (!spanAnchor) spanAnchor = { x: player.x, z: player.z };
+        else if (Math.hypot(player.x - spanAnchor.x, player.z - spanAnchor.z) > SPAN) frontier = drawTheme();
+        if (gate) {
+          const [a, b] = gateLocal(player.x, player.z),
+            side = Math.sign(b);
+          if (gate.side && side && side !== gate.side && Math.abs(a) < 1.5 && Math.abs(b) < 1) {
+            gateAnchor.x = player.x;
+            gateAnchor.z = player.z;
+            passGate();
+          } else {
+            gate.side = side;
+            if (Math.hypot(a, b) > 100) removeGate();
+          }
+        } else if (
+          (gateWait -= dt) < 0 &&
+          Math.hypot(player.x - gateAnchor.x, player.z - gateAnchor.z) > 120
+        ) {
+          gateWait = 1;
+          tryGate();
+          if (gate) {
+            gateAnchor.x = gate.x;
+            gateAnchor.z = gate.z;
+          }
+        }
+        setMood(1 - Math.exp(-dt / 5));
+        const shown = gateTheme ?? frontier;
+        // a nap mindig a játékos előtti horizonton jelenik meg, utána a helyén marad
+        if (shown === SYNTH && !dreamSun.visible) dreamSun.rotation.y = player.heading;
+        dreamSun.visible = shown === SYNTH;
+        moons.visible = shown === CRYSTAL;
+        // villogás és a retro-jövő légi fénycsíkjai
+        matF.color.setScalar(0.72 + 0.28 * Math.sign(Math.sin(performance.now() / 260)));
+        streaks.visible = here === RETRO || (gateTheme ?? frontier) === RETRO;
+        if (streaks.visible)
+          streaks.children.forEach((m, i) => {
+            const t = performance.now() / 1000,
+              run = ((((i * 37 + t * (3 + (i % 4))) % 120) + 120) % 120) - 60,
+              off = ((i * 29) % 90) - 45;
+            m.position.set(
+              player.x + (i % 2 ? run : off),
+              player.F + 16 + (i % 5) * 3,
+              player.z + (i % 2 ? off : run),
+            );
+          });
+      }
+      const streaks = new THREE.Group();
+      for (let i = 0; i < 22; i++)
+        streaks.add(
+          new THREE.Mesh(
+            new THREE.BoxGeometry(i % 2 ? 7 : 0.25, 0.18, i % 2 ? 0.25 : 7),
+            new THREE.MeshBasicMaterial({ color: i % 3 ? 0x22f0ff : 0xff33bb, fog: false }),
+          ),
+        );
+      streaks.visible = false;
+      scene.add(streaks);
       // ---------- vezérlés ----------
       let last = performance.now(),
         look = null,
@@ -2643,7 +3355,9 @@
             player.F = standLevel(player.x, player.z);
           }
         }
+        updateDream(dt);
         updateChunks();
+        updateGears(now);
         const target = player.F + 1.62;
         camY += (target - camY) * Math.min(1, dt * 14);
         camera.position.set(player.x, camY, player.z);
@@ -2665,6 +3379,7 @@
         renderer.render(scene, camera);
       }
       camera.position.set(player.x, camY, player.z);
+      setMood(1);
       updateSky(performance.now(), true);
       requestAnimationFrame(animate);
       // Automatikus méretezés nagy képernyőkre (tévé, nagy monitor, képernyőtükrözés): 1366x768 az alapméret.
