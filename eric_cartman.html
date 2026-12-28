@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<title>ERIC CARTMAN</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #5dade2; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W = 0, H = 0, groundY = 0;
+const gravity = 0.58;
+const baseGameSpeed = 3.2;
+let currentWorldSpeed = baseGameSpeed;
+let frame = 0, hitFlash = 0, resetFlash = 0, obsTimer = 0, lastBuildingId = '';
+
+const keys = { ArrowLeft: false, ArrowRight: false, ArrowDown: false, Space: false };
+window.addEventListener('keydown', e => {
+  if (e.code in keys) {
+    keys[e.code] = true;
+    if (e.code === 'Space') e.preventDefault();
+  }
+});
+window.addEventListener('keyup', e => {
+  if (e.code in keys) keys[e.code] = false;
+});
+
+const cartman = {
+  x: 180, y: 0, w: 76, h: 84, normalH: 84, duckH: 46,
+  vx: 0, vy: 0, speed: 4.2, jumpPower: -14.2,
+  isGrounded: true, isDucking: false, walkCycle: 0,
+
+  update() {
+    if (keys.ArrowDown && this.isGrounded) {
+      if (!this.isDucking) {
+        this.isDucking = true;
+        this.h = this.duckH;
+        this.y = groundY - this.h;
+      }
+      this.vx = 0;
+      currentWorldSpeed = 0;
+    } else {
+      if (this.isDucking) {
+        this.isDucking = false;
+        this.h = this.normalH;
+        this.y = groundY - this.h;
+      }
+      currentWorldSpeed = baseGameSpeed;
+      this.vx = keys.ArrowLeft ? -this.speed : (keys.ArrowRight ? this.speed : 0);
+      this.x = Math.max(30, Math.min(W - this.w - 30, this.x + this.vx));
+    }
+
+    if (keys.Space && this.isGrounded && !this.isDucking) {
+      this.vy = this.jumpPower;
+      this.isGrounded = false;
+    }
+
+    this.y += this.vy;
+    if (!this.isGrounded) this.vy += gravity;
+
+    if (this.y >= groundY - this.h) {
+      this.y = groundY - this.h;
+      this.vy = 0;
+      this.isGrounded = true;
+    }
+
+    if (this.isGrounded && !this.isDucking) this.walkCycle += 0.18;
+  },
+
+  draw() {
+    ctx.save();
+    const cx = this.x + this.w / 2;
+    const bY = this.y + this.h;
+    const wb = (this.isGrounded && !this.isDucking) ? Math.sin(this.walkCycle) * 2.5 : 0;
+
+    ctx.fillStyle = '#111';
+    ctx.beginPath();
+    ctx.ellipse(cx - 18, bY - 5 + (wb > 0 ? -2 : 0), 16, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + 18, bY - 5 + (wb < 0 ? -2 : 0), 16, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#5c4033';
+    ctx.fillRect(cx - 27, bY - 18, 54, 14);
+
+    const bT = this.isDucking ? bY - 32 : bY - 54;
+    const bH = this.isDucking ? 18 : 39;
+
+    ctx.fillStyle = '#d92626';
+    ctx.beginPath();
+    ctx.ellipse(cx, bT + bH / 2 + wb * 0.5, 38, bH / 2 + 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = '#111';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx, bT);
+    ctx.lineTo(cx, bT + bH);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffde00';
+    ctx.beginPath();
+    ctx.arc(cx - 37, bT + bH / 2 + wb, 9, 0, Math.PI * 2);
+    ctx.arc(cx + 37, bT + bH / 2 - wb, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const hY = this.isDucking ? bY - 35 : bY - 63;
+    ctx.fillStyle = '#ffe0bd';
+    ctx.beginPath();
+    ctx.ellipse(cx, hY + wb * 0.5, 28, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, hY + 9 + wb * 0.5, 18, 0.6, 2.5);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.ellipse(cx - 7, hY - 2 + wb * 0.5, 7, 9, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(cx + 7, hY - 2 + wb * 0.5, 7, 9, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(cx - 5, hY - 2 + wb * 0.5, 2, 0, Math.PI * 2);
+    ctx.arc(cx + 9, hY - 2 + wb * 0.5, 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    if (this.isDucking || !this.isGrounded) {
+      ctx.arc(cx + 2, hY + 10 + wb * 0.5, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.moveTo(cx - 5, hY + 10 + wb * 0.5);
+      ctx.lineTo(cx + 7, hY + 9 + wb * 0.5);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#2980b9';
+    ctx.beginPath();
+    ctx.arc(cx, hY - 7 + wb * 0.5, 26, Math.PI, 0);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffde00';
+    ctx.fillRect(cx - 27, hY - 11 + wb * 0.5, 54, 7);
+    ctx.strokeRect(cx - 27, hY - 11 + wb * 0.5, 54, 7);
+
+    ctx.beginPath();
+    ctx.arc(cx, hY - 32 + wb * 0.5, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+};
+function drawFriend(type, cx, bottomY) {
+  ctx.save();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#111';
+
+  // Fekete cipők
+  ctx.fillStyle = '#111';
+  ctx.beginPath();
+  ctx.ellipse(cx - 11, bottomY - 4, 11, 4.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx + 11, bottomY - 4, 11, 4.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Nadrág
+  ctx.fillStyle = type === 'kenny' ? '#d35400' : (type === 'kyle' ? '#2c3e50' : '#2980b9');
+  ctx.fillRect(cx - 17, bottomY - 17, 34, 13);
+
+  // Kabát
+  const bTop = bottomY - 46;
+  ctx.fillStyle = type === 'stan' ? '#8d5524' : '#e67e22';
+  ctx.beginPath();
+  ctx.roundRect(cx - 21, bTop, 42, 31, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  // Kabát középső cipzár
+  ctx.beginPath();
+  ctx.moveTo(cx, bTop + 4);
+  ctx.lineTo(cx, bTop + 30);
+  ctx.stroke();
+
+  // Kesztyűs kezek
+  ctx.fillStyle = type === 'stan' ? '#d92626' : (type === 'kyle' ? '#1e8449' : '#6e2c00');
+  ctx.beginPath();
+  ctx.arc(cx - 22, bTop + 17, 7, 0, Math.PI * 2);
+  ctx.arc(cx + 22, bTop + 17, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Fej és sapka karakterenként
+  const hY = bottomY - 62;
+  if (type === 'kenny') {
+    // Narancssárga kapucni
+    ctx.fillStyle = '#e67e22';
+    ctx.beginPath();
+    ctx.arc(cx, hY, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Barna belső kapucni szegély
+    ctx.fillStyle = '#6e2c00';
+    ctx.beginPath();
+    ctx.ellipse(cx, hY + 1, 15, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Kilátszó arc/szemek
+    ctx.fillStyle = '#ffe0bd';
+    ctx.beginPath();
+    ctx.ellipse(cx, hY + 1, 11, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.ellipse(cx - 4.5, hY, 4.5, 6, -0.15, 0, Math.PI * 2);
+    ctx.ellipse(cx + 4.5, hY, 4.5, 6, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(cx - 3.5, hY, 1.5, 0, Math.PI * 2);
+    ctx.arc(cx + 3.5, hY, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Stan és Kyle arca
+    ctx.fillStyle = '#ffe0bd';
+    ctx.beginPath();
+    ctx.arc(cx, hY, 21, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Szemek
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.ellipse(cx - 5.5, hY - 1, 5.5, 7.5, -0.15, 0, Math.PI * 2);
+    ctx.ellipse(cx + 5.5, hY - 1, 5.5, 7.5, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(cx - 4.5, hY - 1, 1.7, 0, Math.PI * 2);
+    ctx.arc(cx + 4.5, hY - 1, 1.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Száj
+    ctx.beginPath();
+    ctx.moveTo(cx - 4, hY + 10);
+    ctx.lineTo(cx + 4, hY + 10);
+    ctx.stroke();
+
+    if (type === 'stan') {
+      // Stan kék sapkája piros szegéllyel és piros bojttal
+      ctx.fillStyle = '#2980b9';
+      ctx.beginPath();
+      ctx.arc(cx, hY - 5, 20.5, Math.PI, 0);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#d92626';
+      ctx.fillRect(cx - 21, hY - 9, 42, 6);
+      ctx.strokeRect(cx - 21, hY - 9, 42, 6);
+
+      ctx.beginPath();
+      ctx.arc(cx, hY - 27, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (type === 'kyle') {
+      // Kyle zöld usánkája lehajtott fülvédőkkel
+      ctx.fillStyle = '#27ae60';
+      ctx.beginPath();
+      ctx.roundRect(cx - 22, hY - 24, 44, 17, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Fülvédők
+      ctx.beginPath();
+      ctx.roundRect(cx - 25, hY - 10, 8, 17, 4);
+      ctx.roundRect(cx + 17, hY - 10, 8, 17, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Sötétzöld homlokrész
+      ctx.fillStyle = '#145a32';
+      ctx.fillRect(cx - 17, hY - 15, 34, 7);
+      ctx.strokeRect(cx - 17, hY - 15, 34, 7);
+    }
+  }
+  ctx.restore();
+}
+
+let mountains = [], trees = [], buildings = [], props = [], snowflakes = [], obstacles = [];
+
+const buildingTemplates = [
+  { id: 'h1', type: 'house', col: '#7fb3d5', rf: '#2874a6', w: 280, h: 215, gar: true, chim: true, special: false },
+  { id: 'h2', type: 'house', col: '#a9dfbf', rf: '#1e8449', w: 260, h: 205, gar: false, chim: true, special: false },
+  { id: 'h3', type: 'house', col: '#f5cba7', rf: '#a04000', w: 290, h: 220, gar: true, chim: false, special: false },
+  { id: 'h4', type: 'house', col: '#d7bde2', rf: '#6c3483', w: 250, h: 200, gar: false, chim: true, special: false },
+  { id: 'h5', type: 'house', col: '#f9e79f', rf: '#b7950b', w: 270, h: 210, gar: true, chim: false, special: false },
+  { id: 'h6', type: 'house', col: '#f5b7b1', rf: '#922b21', w: 265, h: 205, gar: false, chim: true, special: false },
+  { id: 'bus', type: 'busstop', w: 190, h: 145, special: false },
+  { id: 'hosp', type: 'hospital', col: '#fdfefe', rf: '#566573', w: 380, h: 255, lbl: "HELL'S PASS HOSPITAL", lcol: '#c0392b', special: true },
+  { id: 'pol', type: 'police', col: '#5d6d7e', rf: '#2c3e50', w: 310, h: 220, lbl: 'SOUTH PARK POLICE', lcol: '#1f618d', special: true },
+  { id: 'kfc', type: 'shop', col: '#f8f9f9', rf: '#cb4335', w: 300, h: 205, lbl: 'KFC', lcol: '#cb4335', special: true },
+  { id: 'wok', type: 'shop', col: '#f7dc6f', rf: '#b03a2e', w: 290, h: 200, lbl: 'CITY WOK', lcol: '#922b21', special: true },
+  { id: 'sch', type: 'school', col: '#a93226', rf: '#424949', w: 400, h: 245, lbl: 'SOUTH PARK ELEMENTARY', lcol: '#111', special: true }
+];
+
+function getNextBuilding() {
+  let pool = buildingTemplates.filter(b => b.id !== lastBuildingId);
+  if (Math.random() > 0.18) pool = pool.filter(b => !b.special);
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  lastBuildingId = pick.id;
+
+  // Nagyon ritka cameo (kb. 12% eséllyel jelennek meg a srácok a háttérben)
+  let cameo = null;
+  if (Math.random() < 0.12) {
+    if (pick.type === 'busstop') {
+      cameo = 'group'; // Mindhárman várják a buszt
+    } else {
+      const chars = ['stan', 'kyle', 'kenny'];
+      cameo = chars[Math.floor(Math.random() * chars.length)];
+    }
+  }
+  return { ...pick, cameo };
+}
+function initWorld() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  groundY = H - 100;
+  cartman.y = groundY - cartman.h;
+  obstacles = [];
+
+  mountains = [];
+  for (let i = 0; i < Math.ceil(W / 350) + 2; i++) {
+    mountains.push({ x: i * 360 - 100, w: 500 + Math.random() * 180, h: H * 0.6 + Math.random() * (H * 0.18) });
+  }
+
+  trees = [];
+  for (let i = 0; i < Math.ceil(W / 160) + 3; i++) {
+    trees.push({ x: i * 170 + Math.random() * 60, s: 1.15 + Math.random() * 0.65 });
+  }
+
+  buildings = [];
+  props = [];
+  let curX = 60;
+  while (curX < W + 800) {
+    const b = getNextBuilding();
+    b.x = curX;
+    buildings.push(b);
+    const gap = 110 + Math.random() * 240;
+    if (gap > 170) {
+      const pTypes = ['lamp', 'hydrant', 'fence', 'snowpile'];
+      props.push({ type: pTypes[Math.floor(Math.random() * pTypes.length)], x: curX + b.w + gap * 0.45 });
+    }
+    curX += b.w + gap;
+  }
+
+  snowflakes = Array.from({ length: 90 }, () => ({
+    x: Math.random() * W, y: Math.random() * groundY,
+    r: 2 + Math.random() * 3, sy: 0.5 + Math.random() * 1.1, d: Math.random() * 3
+  }));
+}
+
+window.addEventListener('resize', initWorld);
+initWorld();
+
+function drawBackground() {
+  const grad = ctx.createLinearGradient(0, 0, 0, groundY);
+  grad.addColorStop(0, '#4a90e2');
+  grad.addColorStop(1, '#aed6f1');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, groundY);
+
+  mountains.forEach(m => {
+    m.x -= currentWorldSpeed * 0.12;
+    if (m.x + m.w < 0) m.x = Math.max(W, Math.max(...mountains.map(i => i.x + i.w)) - 80);
+    ctx.fillStyle = '#5d6d7e';
+    ctx.beginPath(); ctx.moveTo(m.x, groundY); ctx.lineTo(m.x + m.w / 2, groundY - m.h); ctx.lineTo(m.x + m.w, groundY); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.moveTo(m.x + m.w / 2, groundY - m.h); ctx.lineTo(m.x + m.w * 0.34, groundY - m.h * 0.64);
+    ctx.lineTo(m.x + m.w * 0.45, groundY - m.h * 0.72); ctx.lineTo(m.x + m.w * 0.53, groundY - m.h * 0.61); ctx.lineTo(m.x + m.w * 0.66, groundY - m.h * 0.65); ctx.fill();
+  });
+
+  trees.forEach(t => {
+    t.x -= currentWorldSpeed * 0.35;
+    if (t.x < -90) t.x = W + 90;
+    const ty = groundY - 14, s = t.s;
+    ctx.fillStyle = '#4e342e'; ctx.fillRect(t.x - 7 * s, ty - 24 * s, 14 * s, 24 * s);
+    ctx.fillStyle = '#1e8449';
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.moveTo(t.x - (38 - i * 7) * s, ty - (22 + i * 26) * s); ctx.lineTo(t.x, ty - (66 + i * 26) * s); ctx.lineTo(t.x + (38 - i * 7) * s, ty - (22 + i * 26) * s); ctx.fill();
+    }
+  });
+
+  const by = groundY - 12;
+
+  props.forEach((pr, idx) => {
+    pr.x -= currentWorldSpeed * 0.7;
+    if (pr.x < -120) props.splice(idx, 1);
+    ctx.lineWidth = 2; ctx.strokeStyle = '#111';
+    if (pr.type === 'lamp') {
+      ctx.fillStyle = '#2c3e50'; ctx.fillRect(pr.x, by - 145, 7, 145);
+      ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.arc(pr.x + 3.5, by - 150, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (pr.type === 'hydrant') {
+      ctx.fillStyle = '#e74c3c'; ctx.fillRect(pr.x, by - 32, 16, 32); ctx.strokeRect(pr.x, by - 32, 16, 32);
+      ctx.beginPath(); ctx.arc(pr.x + 8, by - 32, 8, Math.PI, 0); ctx.fill(); ctx.stroke();
+    } else if (pr.type === 'fence') {
+      ctx.fillStyle = '#a04000';
+      for (let fx = 0; fx < 80; fx += 20) { ctx.fillRect(pr.x + fx, by - 42, 12, 42); ctx.strokeRect(pr.x + fx, by - 42, 12, 42); }
+      ctx.fillRect(pr.x - 4, by - 30, 84, 7); ctx.strokeRect(pr.x - 4, by - 30, 84, 7);
+    } else if (pr.type === 'snowpile') {
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(pr.x + 35, by, 35, Math.PI, 0); ctx.fill(); ctx.stroke();
+    }
+  });
+
+  buildings.forEach((b, idx) => {
+    b.x -= currentWorldSpeed * 0.7;
+    if (b.x + b.w < -100) {
+      const nb = getNextBuilding();
+      const gap = 110 + Math.random() * 240;
+      const maxR = Math.max(...buildings.map(i => i.x + i.w));
+      nb.x = Math.max(W + 60, maxR + gap);
+      buildings[idx] = nb;
+      if (gap > 170) {
+        const pTypes = ['lamp', 'hydrant', 'fence', 'snowpile'];
+        props.push({ type: pTypes[Math.floor(Math.random() * pTypes.length)], x: maxR + gap * 0.45 });
+      }
+    }
+
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#111';
+    if (b.type === 'busstop') {
+      ctx.fillStyle = '#8e5a2b'; ctx.fillRect(b.x, by - 125, 125, 125); ctx.strokeRect(b.x, by - 125, 125, 125);
+      ctx.fillStyle = '#5d3a1a'; ctx.fillRect(b.x + 12, by - 110, 101, 110); ctx.strokeRect(b.x + 12, by - 110, 101, 110);
+      ctx.fillStyle = '#d35400'; ctx.fillRect(b.x + 18, by - 32, 89, 10); ctx.strokeRect(b.x + 18, by - 32, 89, 10);
+      ctx.fillStyle = '#4a2e16'; ctx.beginPath(); ctx.moveTo(b.x - 10, by - 125); ctx.lineTo(b.x + 62, by - 155); ctx.lineTo(b.x + 135, by - 125); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(b.x - 10, by - 125); ctx.lineTo(b.x + 62, by - 155); ctx.lineTo(b.x + 135, by - 125); ctx.lineTo(b.x + 128, by - 118); ctx.lineTo(b.x + 62, by - 146); ctx.lineTo(b.x - 3, by - 118); ctx.fill();
+      ctx.fillStyle = '#7f8c8d'; ctx.fillRect(b.x + 155, by - 135, 8, 135);
+      ctx.fillStyle = '#f1c40f'; ctx.fillRect(b.x + 132, by - 135, 54, 34); ctx.strokeRect(b.x + 132, by - 135, 54, 34);
+      ctx.fillStyle = '#111'; ctx.font = 'bold 13px sans-serif'; ctx.fillText('BUS', b.x + 145, by - 113);
+
+      // Ha van cameo a buszmegállóban, mindhárman ott állnak
+      if (b.cameo === 'group') {
+        drawFriend('stan', b.x + 32, by);
+        drawFriend('kyle', b.x + 86, by);
+        drawFriend('kenny', b.x + 140, by);
+      }
+    } else {
+      if (b.chim) {
+        ctx.fillStyle = '#922b21'; ctx.fillRect(b.x + 35, by - b.h - 45, 26, 45); ctx.strokeRect(b.x + 35, by - b.h - 45, 26, 45);
+      }
+      ctx.fillStyle = b.col; ctx.fillRect(b.x, by - b.h, b.w, b.h); ctx.strokeRect(b.x, by - b.h, b.w, b.h);
+      if (b.gar) {
+        ctx.fillStyle = '#eaecee'; ctx.fillRect(b.x + b.w - 92, by - 82, 78, 82); ctx.strokeRect(b.x + b.w - 92, by - 82, 78, 82);
+        for (let gy = by - 64; gy < by; gy += 18) { ctx.beginPath(); ctx.moveTo(b.x + b.w - 92, gy); ctx.lineTo(b.x + b.w - 14, gy); ctx.stroke(); }
+      }
+      ctx.fillStyle = b.rf; ctx.beginPath(); ctx.moveTo(b.x - 16, by - b.h); ctx.lineTo(b.x + b.w / 2, by - b.h - 65); ctx.lineTo(b.x + b.w + 16, by - b.h); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(b.x - 16, by - b.h); ctx.lineTo(b.x + b.w / 2, by - b.h - 65); ctx.lineTo(b.x + b.w + 16, by - b.h);
+      ctx.lineTo(b.x + b.w + 8, by - b.h + 8); ctx.lineTo(b.x + b.w / 2, by - b.h - 52); ctx.lineTo(b.x - 8, by - b.h + 8); ctx.fill();
+
+      const dX = b.gar ? b.x + 55 : b.x + b.w / 2 - 24;
+      ctx.fillStyle = b.type === 'hospital' ? '#85c1e9' : '#5d4037';
+      ctx.fillRect(dX, by - 78, 48, 78); ctx.strokeRect(dX, by - 78, 48, 78);
+
+      ctx.fillStyle = '#fef9e7';
+      ctx.fillRect(b.x + 32, by - b.h + 52, 46, 46); ctx.strokeRect(b.x + 32, by - b.h + 52, 46, 46);
+      if (!b.gar) { ctx.fillRect(b.x + b.w - 78, by - b.h + 52, 46, 46); ctx.strokeRect(b.x + b.w - 78, by - b.h + 52, 46, 46); }
+
+      if (b.type === 'hospital') {
+        ctx.fillStyle = '#e74c3c';
+        ctx.fillRect(b.x + b.w / 2 - 8, by - b.h - 48, 16, 40);
+        ctx.fillRect(b.x + b.w / 2 - 20, by - b.h - 36, 40, 16);
+      }
+
+      if (b.lbl) {
+        const lw = b.w * 0.72;
+        ctx.fillStyle = '#fff'; ctx.fillRect(b.x + b.w / 2 - lw / 2, by - b.h + 14, lw, 26); ctx.strokeRect(b.x + b.w / 2 - lw / 2, by - b.h + 14, lw, 26);
+        ctx.fillStyle = b.lcol || '#111'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(b.lbl, b.x + b.w / 2, by - b.h + 32); ctx.textAlign = 'left';
+      }
+
+      // Ritka karakter cameo a ház előtt
+      if (b.cameo && b.cameo !== 'group') {
+        drawFriend(b.cameo, b.x + b.w * 0.75, by);
+      }
+    }
+  });
+
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, groundY - 14, W, 26);
+  ctx.fillStyle = '#566573'; ctx.fillRect(0, groundY + 12, W, H - groundY);
+  ctx.fillStyle = '#f4d03f';
+  const stripeStep = (frame * currentWorldSpeed) % 110;
+  for (let i = -stripeStep; i < W; i += 110) ctx.fillRect(i, groundY + 48, 55, 8);
+
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  snowflakes.forEach(s => {
+    s.y += s.sy; s.x -= currentWorldSpeed * 0.4 + Math.sin(frame * 0.02 + s.d) * 0.5;
+    if (s.y > groundY) s.y = 0; if (s.x < 0) s.x = W;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+  });
+}
+function spawnObstacle() {
+  const r = Math.random();
+  const highFly = Math.random() > 0.45;
+
+  if (r < 0.08) {
+    obstacles.push({ t: 'mh', x: W + 40, y: groundY - 22, w: 68, h: 28, s: baseGameSpeed });
+  } else if (r < 0.24) {
+    obstacles.push({ t: 'sm', x: W + 40, y: groundY - 68, w: 42, h: 68, s: baseGameSpeed });
+  } else if (r < 0.39) {
+    obstacles.push({ t: 'barrel', x: W + 40, y: groundY - 60, w: 40, h: 60, s: baseGameSpeed });
+  } else if (r < 0.52) {
+    obstacles.push({ t: 'hankey', x: W + 40, y: groundY - 48, w: 28, h: 48, s: baseGameSpeed + 0.4 });
+  } else if (r < 0.64) {
+    obstacles.push({ t: 'skate', x: W + 40, y: groundY - 28, w: 56, h: 28, s: baseGameSpeed + 1.0 });
+  } else if (r < 0.76) {
+    const flyY = highFly ? groundY - 126 : groundY - 34;
+    obstacles.push({ t: 'sb', x: W + 40, y: flyY, w: 28, h: 28, s: baseGameSpeed + 1.4 });
+  } else if (r < 0.88) {
+    const flyY = highFly ? groundY - 130 : groundY - 36;
+    obstacles.push({ t: 'star', x: W + 40, y: flyY, w: 32, h: 32, s: baseGameSpeed + 1.6 });
+  } else {
+    const flyY = highFly ? groundY - 136 : groundY - 38;
+    obstacles.push({ t: 'ufo', x: W + 40, y: flyY, w: 84, h: 36, s: baseGameSpeed + 1.5 });
+  }
+}
+
+function updateObstacles() {
+  if (++obsTimer > 190 + Math.random() * 120) { spawnObstacle(); obsTimer = 0; }
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+    if (!(cartman.isDucking && (o.t === 'mh' || o.t === 'sm' || o.t === 'barrel'))) {
+      o.x -= o.s;
+    }
+
+    ctx.lineWidth = 2;
+
+    if (o.t === 'mh') {
+      ctx.fillStyle = '#1c2833'; ctx.beginPath(); ctx.ellipse(o.x + o.w / 2, groundY, o.w / 2, 10, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#e74c3c'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.fillStyle = '#7f8c8d'; ctx.beginPath(); ctx.ellipse(o.x + o.w + 14, groundY - 2, 20, 7, -0.25, 0, Math.PI * 2); ctx.fill();
+    } else if (o.t === 'sm') {
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#333';
+      ctx.beginPath(); ctx.arc(o.x + 21, o.y + 48, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(o.x + 21, o.y + 24, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(o.x + 21, o.y + 7, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.moveTo(o.x + 15, o.y + 7); ctx.lineTo(o.x + 2, o.y + 9); ctx.lineTo(o.x + 15, o.y + 11); ctx.fill();
+    } else if (o.t === 'barrel') {
+      ctx.fillStyle = '#5d6d7e'; ctx.strokeStyle = '#111'; ctx.fillRect(o.x + 3, o.y + 14, 34, 46); ctx.strokeRect(o.x + 3, o.y + 14, 34, 46);
+      ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.moveTo(o.x + 7, o.y + 14); ctx.lineTo(o.x + 14, o.y); ctx.lineTo(o.x + 21, o.y + 12); ctx.lineTo(o.x + 28, o.y + 2); ctx.lineTo(o.x + 33, o.y + 14); ctx.fill();
+    } else if (o.t === 'hankey') {
+      ctx.fillStyle = '#6e2c00'; ctx.strokeStyle = '#111';
+      ctx.beginPath(); ctx.roundRect(o.x + 5, o.y + 12, 18, 36, 9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(o.x + 11, o.y + 22, 3, 0, Math.PI * 2); ctx.arc(o.x + 17, o.y + 22, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#d92626'; ctx.beginPath(); ctx.moveTo(o.x + 5, o.y + 14); ctx.lineTo(o.x + 14, o.y); ctx.lineTo(o.x + 23, o.y + 14); ctx.fill();
+    } else if (o.t === 'skate') {
+      ctx.fillStyle = '#d92626'; ctx.strokeStyle = '#111'; ctx.fillRect(o.x + 4, o.y + 12, 48, 7); ctx.strokeRect(o.x + 4, o.y + 12, 48, 7);
+      ctx.fillStyle = '#f1c40f'; ctx.beginPath(); ctx.arc(o.x + 14, o.y + 23, 5, 0, Math.PI * 2); ctx.arc(o.x + 42, o.y + 23, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (o.t === 'sb') {
+      ctx.fillStyle = '#ebf5fb'; ctx.strokeStyle = '#2980b9'; ctx.beginPath(); ctx.arc(o.x + 14, o.y + 14, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(o.x + 30, o.y + 8); ctx.lineTo(o.x + 48, o.y + 8); ctx.moveTo(o.x + 30, o.y + 20); ctx.lineTo(o.x + 44, o.y + 20); ctx.stroke();
+    } else if (o.t === 'star') {
+      ctx.save();
+      ctx.translate(o.x + 16, o.y + 16);
+      ctx.rotate(frame * 0.25);
+      ctx.fillStyle = '#bdc3c7'; ctx.strokeStyle = '#111';
+      ctx.beginPath();
+      for (let k = 0; k < 4; k++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.moveTo(0, -16); ctx.lineTo(4, -4); ctx.lineTo(16, 0); ctx.lineTo(4, 4);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    } else if (o.t === 'ufo') {
+      ctx.fillStyle = '#95a5a6'; ctx.strokeStyle = '#111';
+      ctx.beginPath(); ctx.ellipse(o.x + 42, o.y + 24, 42, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#58d68d';
+      ctx.beginPath(); ctx.arc(o.x + 42, o.y + 17, 19, Math.PI, 0); ctx.fill(); ctx.stroke();
+    }
+
+    const pad = 5;
+    if (
+      cartman.x + pad < o.x + o.w - pad &&
+      cartman.x + cartman.w - pad > o.x + pad &&
+      cartman.y + pad < o.y + o.h - pad &&
+      cartman.y + cartman.h - pad > o.y + pad
+    ) {
+      if (o.t === 'mh') {
+        cartman.x = 180;
+        cartman.y = groundY - cartman.normalH;
+        cartman.vy = 0;
+        cartman.isGrounded = true;
+        cartman.isDucking = false;
+        cartman.h = cartman.normalH;
+        obstacles = [];
+        resetFlash = 35;
+        return;
+      } else {
+        hitFlash = 15;
+        obstacles.splice(i, 1);
+        continue;
+      }
+    }
+
+    if (o.x + o.w < -80) obstacles.splice(i, 1);
+  }
+}
+
+function gameLoop() {
+  if (!cartman.isDucking) frame++;
+  ctx.clearRect(0, 0, W, H);
+  drawBackground();
+  cartman.update();
+  cartman.draw();
+  updateObstacles();
+
+  if (hitFlash > 0) {
+    ctx.fillStyle = `rgba(231, 76, 60, ${hitFlash * 0.025})`;
+    ctx.fillRect(0, 0, W, H);
+    hitFlash--;
+  }
+
+  if (resetFlash > 0) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${resetFlash * 0.028})`;
+    ctx.fillRect(0, 0, W, H);
+    resetFlash--;
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>
