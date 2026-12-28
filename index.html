@@ -39,17 +39,20 @@
             align-items: center;       
             padding: 6px 14px 6px 28px;
             margin-bottom: 10px;
-            background-color: #000000;
-            border: 1px solid rgba(255, 255, 255, 0.22);
+            background-color: rgba(10, 10, 10, 0.65);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.28);
             border-radius: 12px;
             color: #ffffff;            
             text-decoration: none;     
             font-size: 16px; 
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
             transition: all 0.2s;
         }
         a:hover { 
-            border-color: rgba(255, 255, 255, 0.6);
-            background-color: #141414;
+            border-color: rgba(255, 255, 255, 0.65);
+            background-color: rgba(35, 35, 35, 0.72);
         }
         .ikon {
             width: 28px;
@@ -121,7 +124,7 @@
         }
 
         function racsLetrehozasa() {
-            const celMeret = 52.5; // Az előző kockaméret fele
+            const celMeret = 25; // 25x25-ös mozaik kockák
             oszlopok = Math.max(1, Math.round(window.innerWidth / celMeret));
             const kockaMeret = window.innerWidth / oszlopok;
             sorok = Math.ceil(window.innerHeight / kockaMeret);
