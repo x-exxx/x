@@ -5,19 +5,41 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>exxx</title>
     <style>
-        body { 
-            background-color: #000000; 
-            color: #ffffff;            
-            font-family: Arial, sans-serif; 
-            max-width: 450px; 
-            margin: 60px auto; 
-            padding: 20px; 
+        * {
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            background-color: #000000;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+        }
+        #mozaik-hatter {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            display: grid;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        .tartalom {
+            position: relative;
+            z-index: 1;
+            max-width: 450px;
+            margin: 0 auto;
+            padding: 60px 20px;
         }
         a { 
             display: flex;             
             align-items: center;       
             padding: 6px 14px 6px 28px;
             margin-bottom: 10px;
+            background-color: #000000;
             border: 1px solid rgba(255, 255, 255, 0.22);
             border-radius: 12px;
             color: #ffffff;            
@@ -26,9 +48,8 @@
             transition: all 0.2s;
         }
         a:hover { 
-            opacity: 0.75;
             border-color: rgba(255, 255, 255, 0.6);
-            background-color: rgba(255, 255, 255, 0.06);
+            background-color: #141414;
         }
         .ikon {
             width: 28px;
@@ -42,18 +63,95 @@
 </head>
 <body>
 
-    <a href="ai_face.html"><img src="exxx.png" alt="" class="ikon">AI FACE</a>
-    <a href="blackjack.html"><img src="exxx.png" alt="" class="ikon">BLACKJACK</a>
-    <a href="csillagok.html"><img src="exxx.png" alt="" class="ikon">CSILLAGOK</a>
-    <a href="dreamworld.html"><img src="exxx.png" alt="" class="ikon">DREAMWORLD</a>
-    <a href="eric_cartman.html"><img src="exxx.png" alt="" class="ikon">ERIC CARTMAN</a>
-    <a href="freedom.html"><img src="exxx.png" alt="" class="ikon">FREEDOM</a>
-    <a href="hun_astronaut.html"><img src="exxx.png" alt="" class="ikon">HUN ASTRONAUT</a>
-    <a href="jegyzetfuzet.html"><img src="exxx.png" alt="" class="ikon">JEGYZETFÜZET</a>
-    <a href="matrix.html"><img src="exxx.png" alt="" class="ikon">MATRIX</a>
-    <a href="sakk.html"><img src="exxx.png" alt="" class="ikon">SAKK</a>
-    <a href="viva_espana.html"><img src="exxx.png" alt="" class="ikon">VIVA ESPANA</a>
-    <a href="world_map.html"><img src="exxx.png" alt="" class="ikon">WORLD MAP</a>
+    <div id="mozaik-hatter"></div>
+
+    <div class="tartalom">
+        <a href="ai_face.html"><img src="exxx.png" alt="" class="ikon">AI FACE</a>
+        <a href="blackjack.html"><img src="exxx.png" alt="" class="ikon">BLACKJACK</a>
+        <a href="csillagok.html"><img src="exxx.png" alt="" class="ikon">CSILLAGOK</a>
+        <a href="dreamworld.html"><img src="exxx.png" alt="" class="ikon">DREAMWORLD</a>
+        <a href="eric_cartman.html"><img src="exxx.png" alt="" class="ikon">ERIC CARTMAN</a>
+        <a href="freedom.html"><img src="exxx.png" alt="" class="ikon">FREEDOM</a>
+        <a href="hun_astronaut.html"><img src="exxx.png" alt="" class="ikon">HUN ASTRONAUT</a>
+        <a href="jegyzetfuzet.html"><img src="exxx.png" alt="" class="ikon">JEGYZETFÜZET</a>
+        <a href="matrix.html"><img src="exxx.png" alt="" class="ikon">MATRIX</a>
+        <a href="sakk.html"><img src="exxx.png" alt="" class="ikon">SAKK</a>
+        <a href="viva_espana.html"><img src="exxx.png" alt="" class="ikon">VIVA ESPANA</a>
+        <a href="world_map.html"><img src="exxx.png" alt="" class="ikon">WORLD MAP</a>
+    </div>
+
+    <script>
+        const hatter = document.getElementById('mozaik-hatter');
+        let kockak = [];
+        let arnyalatok = [];
+        let oszlopok = 0;
+        let sorok = 0;
+
+        // Olyan szürkeárnyalat (0-255) keresése, ami kellően eltér a szomszédoktól
+        function ujSzinKeresese(index) {
+            const oszlop = index % oszlopok;
+            const sor = Math.floor(index / oszlopok);
+            const szomszedErtekek = [];
+
+            if (oszlop > 0) szomszedErtekek.push(arnyalatok[index - 1]); // Balra
+            if (oszlop < oszlopok - 1) szomszedErtekek.push(arnyalatok[index + 1]); // Jobbra
+            if (sor > 0) szomszedErtekek.push(arnyalatok[index - oszlopok]); // Felette
+            if (sor < sorok - 1) szomszedErtekek.push(arnyalatok[index + oszlopok]); // Alatta
+
+            let jelolt = 0;
+            let probalkozas = 0;
+
+            do {
+                jelolt = Math.floor(Math.random() * 256); // 0 (fekete) és 255 (fehér) között bármi
+                probalkozas++;
+                // Legalább 45 egységnyi különbség a szomszédos árnyalatoktól
+                const joKulonbseg = szomszedErtekek.every(
+                    szin => szin === undefined || Math.abs(szin - jelolt) >= 45
+                );
+                if (joKulonbseg) break;
+            } while (probalkozas < 40);
+
+            return jelolt;
+        }
+
+        function szinBeallitasa(index, ertek) {
+            arnyalatok[index] = ertek;
+            const hex = ertek.toString(16).padStart(2, '0');
+            kockak[index].style.backgroundColor = `#${hex}${hex}${hex}`;
+        }
+
+        function racsLetrehozasa() {
+            const celMeret = 105; // A gombok magasságának kb. 2,5-szerese
+            oszlopok = Math.max(1, Math.round(window.innerWidth / celMeret));
+            const kockaMeret = window.innerWidth / oszlopok;
+            sorok = Math.ceil(window.innerHeight / kockaMeret);
+
+            hatter.style.gridTemplateColumns = `repeat(${oszlopok}, ${kockaMeret}px)`;
+            hatter.style.gridTemplateRows = `repeat(${sorok}, ${kockaMeret}px)`;
+            hatter.innerHTML = '';
+
+            const osszes = oszlopok * sorok;
+            kockak = [];
+            arnyalatok = new Array(osszes);
+
+            for (let i = 0; i < osszes; i++) {
+                const kocka = document.createElement('div');
+                hatter.appendChild(kocka);
+                kockak.push(kocka);
+                szinBeallitasa(i, ujSzinKeresese(i));
+            }
+        }
+
+        function mozaikValtas() {
+            for (let i = 0; i < kockak.length; i++) {
+                szinBeallitasa(i, ujSzinKeresese(i));
+            }
+        }
+
+        racsLetrehozasa();
+        window.addEventListener('resize', racsLetrehozasa);
+        setInterval(mozaikValtas, 2500); // 2,5 másodpercenkénti hirtelen váltás
+    </script>
 
 </body>
 </html>
