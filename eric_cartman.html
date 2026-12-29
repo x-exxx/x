@@ -1,650 +1,1981 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="hu">
-<head>
-<meta charset="UTF-8">
-<title>ERIC CARTMAN</title>
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #5dade2; }
-  canvas { display: block; width: 100vw; height: 100vh; }
-</style>
-</head>
-<body>
-<canvas id="c"></canvas>
-<script>
-const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
-
-let W = 0, H = 0, groundY = 0;
-const gravity = 0.58;
-const baseGameSpeed = 3.2;
-let currentWorldSpeed = baseGameSpeed;
-let frame = 0, hitFlash = 0, resetFlash = 0, obsTimer = 0, lastBuildingId = '';
-
-const keys = { ArrowLeft: false, ArrowRight: false, ArrowDown: false, Space: false };
-window.addEventListener('keydown', e => {
-  if (e.code in keys) {
-    keys[e.code] = true;
-    if (e.code === 'Space') e.preventDefault();
-  }
-});
-window.addEventListener('keyup', e => {
-  if (e.code in keys) keys[e.code] = false;
-});
-
-const cartman = {
-  x: 180, y: 0, w: 76, h: 84, normalH: 84, duckH: 46,
-  vx: 0, vy: 0, speed: 4.2, jumpPower: -14.2,
-  isGrounded: true, isDucking: false, walkCycle: 0,
-
-  update() {
-    if (keys.ArrowDown && this.isGrounded) {
-      if (!this.isDucking) {
-        this.isDucking = true;
-        this.h = this.duckH;
-        this.y = groundY - this.h;
+  <head>
+    <meta charset="UTF-8" />
+    <title>ERIC CARTMAN</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
       }
-      this.vx = 0;
-      currentWorldSpeed = 0;
-    } else {
-      if (this.isDucking) {
-        this.isDucking = false;
-        this.h = this.normalH;
-        this.y = groundY - this.h;
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #5dade2;
       }
-      currentWorldSpeed = baseGameSpeed;
-      this.vx = keys.ArrowLeft ? -this.speed : (keys.ArrowRight ? this.speed : 0);
-      this.x = Math.max(30, Math.min(W - this.w - 30, this.x + this.vx));
-    }
-
-    if (keys.Space && this.isGrounded && !this.isDucking) {
-      this.vy = this.jumpPower;
-      this.isGrounded = false;
-    }
-
-    this.y += this.vy;
-    if (!this.isGrounded) this.vy += gravity;
-
-    if (this.y >= groundY - this.h) {
-      this.y = groundY - this.h;
-      this.vy = 0;
-      this.isGrounded = true;
-    }
-
-    if (this.isGrounded && !this.isDucking) this.walkCycle += 0.18;
-  },
-
-  draw() {
-    ctx.save();
-    const cx = this.x + this.w / 2;
-    const bY = this.y + this.h;
-    const wb = (this.isGrounded && !this.isDucking) ? Math.sin(this.walkCycle) * 2.5 : 0;
-
-    ctx.fillStyle = '#111';
-    ctx.beginPath();
-    ctx.ellipse(cx - 18, bY - 5 + (wb > 0 ? -2 : 0), 16, 6, 0, 0, Math.PI * 2);
-    ctx.ellipse(cx + 18, bY - 5 + (wb < 0 ? -2 : 0), 16, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#5c4033';
-    ctx.fillRect(cx - 27, bY - 18, 54, 14);
-
-    const bT = this.isDucking ? bY - 32 : bY - 54;
-    const bH = this.isDucking ? 18 : 39;
-
-    ctx.fillStyle = '#d92626';
-    ctx.beginPath();
-    ctx.ellipse(cx, bT + bH / 2 + wb * 0.5, 38, bH / 2 + 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = '#111';
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(cx, bT);
-    ctx.lineTo(cx, bT + bH);
-    ctx.stroke();
-
-    ctx.fillStyle = '#ffde00';
-    ctx.beginPath();
-    ctx.arc(cx - 37, bT + bH / 2 + wb, 9, 0, Math.PI * 2);
-    ctx.arc(cx + 37, bT + bH / 2 - wb, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    const hY = this.isDucking ? bY - 35 : bY - 63;
-    ctx.fillStyle = '#ffe0bd';
-    ctx.beginPath();
-    ctx.ellipse(cx, hY + wb * 0.5, 28, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(cx, hY + 9 + wb * 0.5, 18, 0.6, 2.5);
-    ctx.stroke();
-
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.ellipse(cx - 7, hY - 2 + wb * 0.5, 7, 9, -0.2, 0, Math.PI * 2);
-    ctx.ellipse(cx + 7, hY - 2 + wb * 0.5, 7, 9, 0.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#000';
-    ctx.beginPath();
-    ctx.arc(cx - 5, hY - 2 + wb * 0.5, 2, 0, Math.PI * 2);
-    ctx.arc(cx + 9, hY - 2 + wb * 0.5, 2, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.beginPath();
-    if (this.isDucking || !this.isGrounded) {
-      ctx.arc(cx + 2, hY + 10 + wb * 0.5, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.moveTo(cx - 5, hY + 10 + wb * 0.5);
-      ctx.lineTo(cx + 7, hY + 9 + wb * 0.5);
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = '#2980b9';
-    ctx.beginPath();
-    ctx.arc(cx, hY - 7 + wb * 0.5, 26, Math.PI, 0);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#ffde00';
-    ctx.fillRect(cx - 27, hY - 11 + wb * 0.5, 54, 7);
-    ctx.strokeRect(cx - 27, hY - 11 + wb * 0.5, 54, 7);
-
-    ctx.beginPath();
-    ctx.arc(cx, hY - 32 + wb * 0.5, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-};
-function drawFriend(type, cx, bottomY) {
-  ctx.save();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#111';
-
-  // Fekete cipők
-  ctx.fillStyle = '#111';
-  ctx.beginPath();
-  ctx.ellipse(cx - 11, bottomY - 4, 11, 4.5, 0, 0, Math.PI * 2);
-  ctx.ellipse(cx + 11, bottomY - 4, 11, 4.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Nadrág
-  ctx.fillStyle = type === 'kenny' ? '#d35400' : (type === 'kyle' ? '#2c3e50' : '#2980b9');
-  ctx.fillRect(cx - 17, bottomY - 17, 34, 13);
-
-  // Kabát
-  const bTop = bottomY - 46;
-  ctx.fillStyle = type === 'stan' ? '#8d5524' : '#e67e22';
-  ctx.beginPath();
-  ctx.roundRect(cx - 21, bTop, 42, 31, 8);
-  ctx.fill();
-  ctx.stroke();
-
-  // Kabát középső cipzár
-  ctx.beginPath();
-  ctx.moveTo(cx, bTop + 4);
-  ctx.lineTo(cx, bTop + 30);
-  ctx.stroke();
-
-  // Kesztyűs kezek
-  ctx.fillStyle = type === 'stan' ? '#d92626' : (type === 'kyle' ? '#1e8449' : '#6e2c00');
-  ctx.beginPath();
-  ctx.arc(cx - 22, bTop + 17, 7, 0, Math.PI * 2);
-  ctx.arc(cx + 22, bTop + 17, 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Fej és sapka karakterenként
-  const hY = bottomY - 62;
-  if (type === 'kenny') {
-    // Narancssárga kapucni
-    ctx.fillStyle = '#e67e22';
-    ctx.beginPath();
-    ctx.arc(cx, hY, 22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Barna belső kapucni szegély
-    ctx.fillStyle = '#6e2c00';
-    ctx.beginPath();
-    ctx.ellipse(cx, hY + 1, 15, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Kilátszó arc/szemek
-    ctx.fillStyle = '#ffe0bd';
-    ctx.beginPath();
-    ctx.ellipse(cx, hY + 1, 11, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.ellipse(cx - 4.5, hY, 4.5, 6, -0.15, 0, Math.PI * 2);
-    ctx.ellipse(cx + 4.5, hY, 4.5, 6, 0.15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#000';
-    ctx.beginPath();
-    ctx.arc(cx - 3.5, hY, 1.5, 0, Math.PI * 2);
-    ctx.arc(cx + 3.5, hY, 1.5, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    // Stan és Kyle arca
-    ctx.fillStyle = '#ffe0bd';
-    ctx.beginPath();
-    ctx.arc(cx, hY, 21, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Szemek
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.ellipse(cx - 5.5, hY - 1, 5.5, 7.5, -0.15, 0, Math.PI * 2);
-    ctx.ellipse(cx + 5.5, hY - 1, 5.5, 7.5, 0.15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#000';
-    ctx.beginPath();
-    ctx.arc(cx - 4.5, hY - 1, 1.7, 0, Math.PI * 2);
-    ctx.arc(cx + 4.5, hY - 1, 1.7, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Száj
-    ctx.beginPath();
-    ctx.moveTo(cx - 4, hY + 10);
-    ctx.lineTo(cx + 4, hY + 10);
-    ctx.stroke();
-
-    if (type === 'stan') {
-      // Stan kék sapkája piros szegéllyel és piros bojttal
-      ctx.fillStyle = '#2980b9';
-      ctx.beginPath();
-      ctx.arc(cx, hY - 5, 20.5, Math.PI, 0);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#d92626';
-      ctx.fillRect(cx - 21, hY - 9, 42, 6);
-      ctx.strokeRect(cx - 21, hY - 9, 42, 6);
-
-      ctx.beginPath();
-      ctx.arc(cx, hY - 27, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else if (type === 'kyle') {
-      // Kyle zöld usánkája lehajtott fülvédőkkel
-      ctx.fillStyle = '#27ae60';
-      ctx.beginPath();
-      ctx.roundRect(cx - 22, hY - 24, 44, 17, 6);
-      ctx.fill();
-      ctx.stroke();
-
-      // Fülvédők
-      ctx.beginPath();
-      ctx.roundRect(cx - 25, hY - 10, 8, 17, 4);
-      ctx.roundRect(cx + 17, hY - 10, 8, 17, 4);
-      ctx.fill();
-      ctx.stroke();
-
-      // Sötétzöld homlokrész
-      ctx.fillStyle = '#145a32';
-      ctx.fillRect(cx - 17, hY - 15, 34, 7);
-      ctx.strokeRect(cx - 17, hY - 15, 34, 7);
-    }
-  }
-  ctx.restore();
-}
-
-let mountains = [], trees = [], buildings = [], props = [], snowflakes = [], obstacles = [];
-
-const buildingTemplates = [
-  { id: 'h1', type: 'house', col: '#7fb3d5', rf: '#2874a6', w: 280, h: 215, gar: true, chim: true, special: false },
-  { id: 'h2', type: 'house', col: '#a9dfbf', rf: '#1e8449', w: 260, h: 205, gar: false, chim: true, special: false },
-  { id: 'h3', type: 'house', col: '#f5cba7', rf: '#a04000', w: 290, h: 220, gar: true, chim: false, special: false },
-  { id: 'h4', type: 'house', col: '#d7bde2', rf: '#6c3483', w: 250, h: 200, gar: false, chim: true, special: false },
-  { id: 'h5', type: 'house', col: '#f9e79f', rf: '#b7950b', w: 270, h: 210, gar: true, chim: false, special: false },
-  { id: 'h6', type: 'house', col: '#f5b7b1', rf: '#922b21', w: 265, h: 205, gar: false, chim: true, special: false },
-  { id: 'bus', type: 'busstop', w: 190, h: 145, special: false },
-  { id: 'hosp', type: 'hospital', col: '#fdfefe', rf: '#566573', w: 380, h: 255, lbl: "HELL'S PASS HOSPITAL", lcol: '#c0392b', special: true },
-  { id: 'pol', type: 'police', col: '#5d6d7e', rf: '#2c3e50', w: 310, h: 220, lbl: 'SOUTH PARK POLICE', lcol: '#1f618d', special: true },
-  { id: 'kfc', type: 'shop', col: '#f8f9f9', rf: '#cb4335', w: 300, h: 205, lbl: 'KFC', lcol: '#cb4335', special: true },
-  { id: 'wok', type: 'shop', col: '#f7dc6f', rf: '#b03a2e', w: 290, h: 200, lbl: 'CITY WOK', lcol: '#922b21', special: true },
-  { id: 'sch', type: 'school', col: '#a93226', rf: '#424949', w: 400, h: 245, lbl: 'SOUTH PARK ELEMENTARY', lcol: '#111', special: true }
-];
-
-function getNextBuilding() {
-  let pool = buildingTemplates.filter(b => b.id !== lastBuildingId);
-  if (Math.random() > 0.18) pool = pool.filter(b => !b.special);
-  const pick = pool[Math.floor(Math.random() * pool.length)];
-  lastBuildingId = pick.id;
-
-  // Nagyon ritka cameo (kb. 12% eséllyel jelennek meg a srácok a háttérben)
-  let cameo = null;
-  if (Math.random() < 0.12) {
-    if (pick.type === 'busstop') {
-      cameo = 'group'; // Mindhárman várják a buszt
-    } else {
-      const chars = ['stan', 'kyle', 'kenny'];
-      cameo = chars[Math.floor(Math.random() * chars.length)];
-    }
-  }
-  return { ...pick, cameo };
-}
-function initWorld() {
-  W = canvas.width = window.innerWidth;
-  H = canvas.height = window.innerHeight;
-  groundY = H - 100;
-  cartman.y = groundY - cartman.h;
-  obstacles = [];
-
-  mountains = [];
-  for (let i = 0; i < Math.ceil(W / 350) + 2; i++) {
-    mountains.push({ x: i * 360 - 100, w: 500 + Math.random() * 180, h: H * 0.6 + Math.random() * (H * 0.18) });
-  }
-
-  trees = [];
-  for (let i = 0; i < Math.ceil(W / 160) + 3; i++) {
-    trees.push({ x: i * 170 + Math.random() * 60, s: 1.15 + Math.random() * 0.65 });
-  }
-
-  buildings = [];
-  props = [];
-  let curX = 60;
-  while (curX < W + 800) {
-    const b = getNextBuilding();
-    b.x = curX;
-    buildings.push(b);
-    const gap = 110 + Math.random() * 240;
-    if (gap > 170) {
-      const pTypes = ['lamp', 'hydrant', 'fence', 'snowpile'];
-      props.push({ type: pTypes[Math.floor(Math.random() * pTypes.length)], x: curX + b.w + gap * 0.45 });
-    }
-    curX += b.w + gap;
-  }
-
-  snowflakes = Array.from({ length: 90 }, () => ({
-    x: Math.random() * W, y: Math.random() * groundY,
-    r: 2 + Math.random() * 3, sy: 0.5 + Math.random() * 1.1, d: Math.random() * 3
-  }));
-}
-
-window.addEventListener('resize', initWorld);
-initWorld();
-
-function drawBackground() {
-  const grad = ctx.createLinearGradient(0, 0, 0, groundY);
-  grad.addColorStop(0, '#4a90e2');
-  grad.addColorStop(1, '#aed6f1');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, groundY);
-
-  mountains.forEach(m => {
-    m.x -= currentWorldSpeed * 0.12;
-    if (m.x + m.w < 0) m.x = Math.max(W, Math.max(...mountains.map(i => i.x + i.w)) - 80);
-    ctx.fillStyle = '#5d6d7e';
-    ctx.beginPath(); ctx.moveTo(m.x, groundY); ctx.lineTo(m.x + m.w / 2, groundY - m.h); ctx.lineTo(m.x + m.w, groundY); ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.moveTo(m.x + m.w / 2, groundY - m.h); ctx.lineTo(m.x + m.w * 0.34, groundY - m.h * 0.64);
-    ctx.lineTo(m.x + m.w * 0.45, groundY - m.h * 0.72); ctx.lineTo(m.x + m.w * 0.53, groundY - m.h * 0.61); ctx.lineTo(m.x + m.w * 0.66, groundY - m.h * 0.65); ctx.fill();
-  });
-
-  trees.forEach(t => {
-    t.x -= currentWorldSpeed * 0.35;
-    if (t.x < -90) t.x = W + 90;
-    const ty = groundY - 14, s = t.s;
-    ctx.fillStyle = '#4e342e'; ctx.fillRect(t.x - 7 * s, ty - 24 * s, 14 * s, 24 * s);
-    ctx.fillStyle = '#1e8449';
-    for (let i = 0; i < 3; i++) {
-      ctx.beginPath(); ctx.moveTo(t.x - (38 - i * 7) * s, ty - (22 + i * 26) * s); ctx.lineTo(t.x, ty - (66 + i * 26) * s); ctx.lineTo(t.x + (38 - i * 7) * s, ty - (22 + i * 26) * s); ctx.fill();
-    }
-  });
-
-  const by = groundY - 12;
-
-  props.forEach((pr, idx) => {
-    pr.x -= currentWorldSpeed * 0.7;
-    if (pr.x < -120) props.splice(idx, 1);
-    ctx.lineWidth = 2; ctx.strokeStyle = '#111';
-    if (pr.type === 'lamp') {
-      ctx.fillStyle = '#2c3e50'; ctx.fillRect(pr.x, by - 145, 7, 145);
-      ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.arc(pr.x + 3.5, by - 150, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    } else if (pr.type === 'hydrant') {
-      ctx.fillStyle = '#e74c3c'; ctx.fillRect(pr.x, by - 32, 16, 32); ctx.strokeRect(pr.x, by - 32, 16, 32);
-      ctx.beginPath(); ctx.arc(pr.x + 8, by - 32, 8, Math.PI, 0); ctx.fill(); ctx.stroke();
-    } else if (pr.type === 'fence') {
-      ctx.fillStyle = '#a04000';
-      for (let fx = 0; fx < 80; fx += 20) { ctx.fillRect(pr.x + fx, by - 42, 12, 42); ctx.strokeRect(pr.x + fx, by - 42, 12, 42); }
-      ctx.fillRect(pr.x - 4, by - 30, 84, 7); ctx.strokeRect(pr.x - 4, by - 30, 84, 7);
-    } else if (pr.type === 'snowpile') {
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(pr.x + 35, by, 35, Math.PI, 0); ctx.fill(); ctx.stroke();
-    }
-  });
-
-  buildings.forEach((b, idx) => {
-    b.x -= currentWorldSpeed * 0.7;
-    if (b.x + b.w < -100) {
-      const nb = getNextBuilding();
-      const gap = 110 + Math.random() * 240;
-      const maxR = Math.max(...buildings.map(i => i.x + i.w));
-      nb.x = Math.max(W + 60, maxR + gap);
-      buildings[idx] = nb;
-      if (gap > 170) {
-        const pTypes = ['lamp', 'hydrant', 'fence', 'snowpile'];
-        props.push({ type: pTypes[Math.floor(Math.random() * pTypes.length)], x: maxR + gap * 0.45 });
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
       }
-    }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <script>
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
 
-    ctx.lineWidth = 2.5; ctx.strokeStyle = '#111';
-    if (b.type === 'busstop') {
-      ctx.fillStyle = '#8e5a2b'; ctx.fillRect(b.x, by - 125, 125, 125); ctx.strokeRect(b.x, by - 125, 125, 125);
-      ctx.fillStyle = '#5d3a1a'; ctx.fillRect(b.x + 12, by - 110, 101, 110); ctx.strokeRect(b.x + 12, by - 110, 101, 110);
-      ctx.fillStyle = '#d35400'; ctx.fillRect(b.x + 18, by - 32, 89, 10); ctx.strokeRect(b.x + 18, by - 32, 89, 10);
-      ctx.fillStyle = '#4a2e16'; ctx.beginPath(); ctx.moveTo(b.x - 10, by - 125); ctx.lineTo(b.x + 62, by - 155); ctx.lineTo(b.x + 135, by - 125); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(b.x - 10, by - 125); ctx.lineTo(b.x + 62, by - 155); ctx.lineTo(b.x + 135, by - 125); ctx.lineTo(b.x + 128, by - 118); ctx.lineTo(b.x + 62, by - 146); ctx.lineTo(b.x - 3, by - 118); ctx.fill();
-      ctx.fillStyle = '#7f8c8d'; ctx.fillRect(b.x + 155, by - 135, 8, 135);
-      ctx.fillStyle = '#f1c40f'; ctx.fillRect(b.x + 132, by - 135, 54, 34); ctx.strokeRect(b.x + 132, by - 135, 54, 34);
-      ctx.fillStyle = '#111'; ctx.font = 'bold 13px sans-serif'; ctx.fillText('BUS', b.x + 145, by - 113);
+      let W = 0,
+        H = 0,
+        groundY = 0;
+      const gravity = 0.58;
+      const baseGameSpeed = 3.2;
+      let currentWorldSpeed = baseGameSpeed;
+      let frame = 0,
+        hitFlash = 0,
+        resetFlash = 0,
+        obsTimer = 0,
+        lastBuildingId = '';
 
-      // Ha van cameo a buszmegállóban, mindhárman ott állnak
-      if (b.cameo === 'group') {
-        drawFriend('stan', b.x + 32, by);
-        drawFriend('kyle', b.x + 86, by);
-        drawFriend('kenny', b.x + 140, by);
-      }
-    } else {
-      if (b.chim) {
-        ctx.fillStyle = '#922b21'; ctx.fillRect(b.x + 35, by - b.h - 45, 26, 45); ctx.strokeRect(b.x + 35, by - b.h - 45, 26, 45);
-      }
-      ctx.fillStyle = b.col; ctx.fillRect(b.x, by - b.h, b.w, b.h); ctx.strokeRect(b.x, by - b.h, b.w, b.h);
-      if (b.gar) {
-        ctx.fillStyle = '#eaecee'; ctx.fillRect(b.x + b.w - 92, by - 82, 78, 82); ctx.strokeRect(b.x + b.w - 92, by - 82, 78, 82);
-        for (let gy = by - 64; gy < by; gy += 18) { ctx.beginPath(); ctx.moveTo(b.x + b.w - 92, gy); ctx.lineTo(b.x + b.w - 14, gy); ctx.stroke(); }
-      }
-      ctx.fillStyle = b.rf; ctx.beginPath(); ctx.moveTo(b.x - 16, by - b.h); ctx.lineTo(b.x + b.w / 2, by - b.h - 65); ctx.lineTo(b.x + b.w + 16, by - b.h); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(b.x - 16, by - b.h); ctx.lineTo(b.x + b.w / 2, by - b.h - 65); ctx.lineTo(b.x + b.w + 16, by - b.h);
-      ctx.lineTo(b.x + b.w + 8, by - b.h + 8); ctx.lineTo(b.x + b.w / 2, by - b.h - 52); ctx.lineTo(b.x - 8, by - b.h + 8); ctx.fill();
+      const keys = { ArrowLeft: false, ArrowRight: false, ArrowDown: false, Space: false };
+      window.addEventListener('keydown', (e) => {
+        if (e.code in keys) {
+          keys[e.code] = true;
+          if (e.code === 'Space') e.preventDefault();
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.code in keys) keys[e.code] = false;
+      });
 
-      const dX = b.gar ? b.x + 55 : b.x + b.w / 2 - 24;
-      ctx.fillStyle = b.type === 'hospital' ? '#85c1e9' : '#5d4037';
-      ctx.fillRect(dX, by - 78, 48, 78); ctx.strokeRect(dX, by - 78, 48, 78);
+      const cartman = {
+        x: 180,
+        y: 0,
+        w: 76,
+        h: 84,
+        normalH: 84,
+        duckH: 46,
+        vx: 0,
+        vy: 0,
+        speed: 4.2,
+        jumpPower: -14.2,
+        isGrounded: true,
+        isDucking: false,
+        walkCycle: 0,
 
-      ctx.fillStyle = '#fef9e7';
-      ctx.fillRect(b.x + 32, by - b.h + 52, 46, 46); ctx.strokeRect(b.x + 32, by - b.h + 52, 46, 46);
-      if (!b.gar) { ctx.fillRect(b.x + b.w - 78, by - b.h + 52, 46, 46); ctx.strokeRect(b.x + b.w - 78, by - b.h + 52, 46, 46); }
+        update() {
+          if (keys.ArrowDown && this.isGrounded) {
+            if (!this.isDucking) {
+              this.isDucking = true;
+              this.h = this.duckH;
+              this.y = groundY - this.h;
+            }
+            this.vx = 0;
+            currentWorldSpeed = 0;
+          } else {
+            if (this.isDucking) {
+              this.isDucking = false;
+              this.h = this.normalH;
+              this.y = groundY - this.h;
+            }
+            currentWorldSpeed = baseGameSpeed;
+            this.vx = keys.ArrowLeft ? -this.speed : keys.ArrowRight ? this.speed : 0;
+            this.x = Math.max(30, Math.min(W - this.w - 30, this.x + this.vx));
+          }
 
-      if (b.type === 'hospital') {
-        ctx.fillStyle = '#e74c3c';
-        ctx.fillRect(b.x + b.w / 2 - 8, by - b.h - 48, 16, 40);
-        ctx.fillRect(b.x + b.w / 2 - 20, by - b.h - 36, 40, 16);
+          if (keys.Space && this.isGrounded && !this.isDucking) {
+            this.vy = this.jumpPower;
+            this.isGrounded = false;
+          }
+
+          this.y += this.vy;
+          if (!this.isGrounded) this.vy += gravity;
+
+          if (this.y >= groundY - this.h) {
+            this.y = groundY - this.h;
+            this.vy = 0;
+            this.isGrounded = true;
+          }
+
+          if (this.isGrounded && !this.isDucking) this.walkCycle += 0.18;
+        },
+
+        draw() {
+          ctx.save();
+          const cx = this.x + this.w / 2;
+          const bY = this.y + this.h;
+          const wb = this.isGrounded && !this.isDucking ? Math.sin(this.walkCycle) * 2.5 : 0;
+
+          ctx.fillStyle = '#111';
+          ctx.beginPath();
+          ctx.ellipse(cx - 18, bY - 5 + (wb > 0 ? -2 : 0), 16, 6, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + 18, bY - 5 + (wb < 0 ? -2 : 0), 16, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#5c4033';
+          ctx.fillRect(cx - 27, bY - 18, 54, 14);
+
+          const bT = this.isDucking ? bY - 32 : bY - 54;
+          const bH = this.isDucking ? 18 : 39;
+
+          ctx.fillStyle = '#d92626';
+          ctx.beginPath();
+          ctx.ellipse(cx, bT + bH / 2 + wb * 0.5, 38, bH / 2 + 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = '#111';
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(cx, bT);
+          ctx.lineTo(cx, bT + bH);
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffde00';
+          ctx.beginPath();
+          ctx.arc(cx - 37, bT + bH / 2 + wb, 9, 0, Math.PI * 2);
+          ctx.arc(cx + 37, bT + bH / 2 - wb, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          const hY = this.isDucking ? bY - 35 : bY - 63;
+          ctx.fillStyle = '#ffe0bd';
+          ctx.beginPath();
+          ctx.ellipse(cx, hY + wb * 0.5, 28, 22, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(cx, hY + 9 + wb * 0.5, 18, 0.6, 2.5);
+          ctx.stroke();
+
+          ctx.fillStyle = '#fff';
+          ctx.beginPath();
+          ctx.ellipse(cx - 7, hY - 2 + wb * 0.5, 7, 9, -0.2, 0, Math.PI * 2);
+          ctx.ellipse(cx + 7, hY - 2 + wb * 0.5, 7, 9, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#000';
+          ctx.beginPath();
+          ctx.arc(cx - 5, hY - 2 + wb * 0.5, 2, 0, Math.PI * 2);
+          ctx.arc(cx + 9, hY - 2 + wb * 0.5, 2, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.beginPath();
+          if (this.isDucking || !this.isGrounded) {
+            ctx.arc(cx + 2, hY + 10 + wb * 0.5, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.moveTo(cx - 5, hY + 10 + wb * 0.5);
+            ctx.lineTo(cx + 7, hY + 9 + wb * 0.5);
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = '#2980b9';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 7 + wb * 0.5, 26, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffde00';
+          ctx.fillRect(cx - 27, hY - 11 + wb * 0.5, 54, 7);
+          ctx.strokeRect(cx - 27, hY - 11 + wb * 0.5, 54, 7);
+
+          ctx.beginPath();
+          ctx.arc(cx, hY - 32 + wb * 0.5, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        },
+      };
+
+      function drawEyes(cx, hY, rX = 5.2, rY = 7.2) {
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.ellipse(cx - rX, hY - 1, rX, rY, -0.15, 0, Math.PI * 2);
+        ctx.ellipse(cx + rX, hY - 1, rX, rY, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.arc(cx - rX + 1, hY - 1, 1.6, 0, Math.PI * 2);
+        ctx.arc(cx + rX - 1, hY - 1, 1.6, 0, Math.PI * 2);
+        ctx.fill();
       }
 
-      if (b.lbl) {
-        const lw = b.w * 0.72;
-        ctx.fillStyle = '#fff'; ctx.fillRect(b.x + b.w / 2 - lw / 2, by - b.h + 14, lw, 26); ctx.strokeRect(b.x + b.w / 2 - lw / 2, by - b.h + 14, lw, 26);
-        ctx.fillStyle = b.lcol || '#111'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(b.lbl, b.x + b.w / 2, by - b.h + 32); ctx.textAlign = 'left';
+      const ADULTS = [
+        'shelley',
+        'randy',
+        'sharon',
+        'gerald',
+        'sheila',
+        'liane',
+        'stuart',
+        'mrs_mccormick',
+        'stephen',
+        'linda',
+        'garrison',
+        'mackey',
+        'chef',
+        'mr_slave',
+        'jesus',
+        'victoria',
+        'pc_principal',
+        'barbrady',
+        'crabtree',
+        'tuong',
+        'jimbo',
+        'ned',
+      ];
+
+      function drawFriend(type, cx, bottomY) {
+        ctx.save();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#111';
+
+        // Timmy (gyerek magasság: 84px, csukott szájjal)
+        if (type === 'timmy') {
+          const bTop = bottomY - 46;
+          ctx.fillStyle = '#566573';
+          ctx.fillRect(cx - 18, bTop - 4, 8, 30);
+          ctx.strokeRect(cx - 18, bTop - 4, 8, 30);
+          ctx.fillStyle = '#e67e22';
+          ctx.beginPath();
+          ctx.roundRect(cx - 16, bTop, 32, 24, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#2980b9';
+          ctx.fillRect(cx - 12, bottomY - 22, 28, 10);
+          ctx.fillStyle = '#111';
+          ctx.beginPath();
+          ctx.ellipse(cx + 15, bottomY - 11, 8, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#2c3e50';
+          ctx.beginPath();
+          ctx.arc(cx - 4, bottomY - 15, 15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#bdc3c7';
+          ctx.beginPath();
+          ctx.arc(cx - 4, bottomY - 15, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#111';
+          ctx.beginPath();
+          ctx.arc(cx + 18, bottomY - 5, 5, 0, Math.PI * 2);
+          ctx.fill();
+
+          const hY = bottomY - 63;
+          ctx.fillStyle = '#ffe0bd';
+          ctx.beginPath();
+          ctx.arc(cx + 2, hY, 21, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#6e2c00';
+          ctx.beginPath();
+          ctx.arc(cx + 2, hY - 8, 20, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.fill();
+          ctx.stroke();
+          drawEyes(cx + 3, hY - 1, 5, 7);
+          ctx.beginPath();
+          ctx.moveTo(cx - 1, hY + 10);
+          ctx.lineTo(cx + 7, hY + 10);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        // Marvin Marsh - Stan nagyapja (felnőtt magasság: 126px, tolószékben)
+        if (type === 'marvin') {
+          const bTop = bottomY - 82;
+          ctx.fillStyle = '#566573';
+          ctx.fillRect(cx - 20, bTop - 8, 9, 56);
+          ctx.strokeRect(cx - 20, bTop - 8, 9, 56);
+          ctx.fillStyle = '#2874a6';
+          ctx.beginPath();
+          ctx.roundRect(cx - 18, bTop, 38, 44, 8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#5d6d7e';
+          ctx.fillRect(cx - 12, bottomY - 38, 32, 16);
+          ctx.fillStyle = '#111';
+          ctx.beginPath();
+          ctx.ellipse(cx + 18, bottomY - 18, 9, 4.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#2c3e50';
+          ctx.beginPath();
+          ctx.arc(cx - 4, bottomY - 22, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#bdc3c7';
+          ctx.beginPath();
+          ctx.arc(cx - 4, bottomY - 22, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#111';
+          ctx.beginPath();
+          ctx.arc(cx + 22, bottomY - 6, 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          const hY = bottomY - 104;
+          ctx.fillStyle = '#ffe0bd';
+          ctx.beginPath();
+          ctx.arc(cx + 2, hY, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ecf0f1';
+          ctx.beginPath();
+          ctx.arc(cx - 18, hY - 4, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx + 22, hY - 4, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          drawEyes(cx + 3, hY - 1, 5.2, 7.2);
+          ctx.beginPath();
+          ctx.moveTo(cx - 3, hY + 11);
+          ctx.lineTo(cx + 9, hY + 11);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        // Törcsi (egységes felnőtt magasság: 126px)
+        if (type === 'towelie') {
+          const tTop = bottomY - 126;
+          const tH = 106;
+          ctx.fillStyle = '#8e44ad';
+          ctx.fillRect(cx - 12, bottomY - 20, 6, 15);
+          ctx.fillRect(cx + 6, bottomY - 20, 6, 15);
+          ctx.fillStyle = '#fff';
+          ctx.beginPath();
+          ctx.ellipse(cx - 10, bottomY - 4, 11, 4.5, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + 10, bottomY - 4, 11, 4.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#9b59b6';
+          ctx.fillRect(cx - 23, tTop, 46, tH);
+          ctx.strokeRect(cx - 23, tTop, 46, tH);
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(cx - 22, tTop + 12, 44, 4);
+          ctx.fillRect(cx - 22, tTop + 20, 44, 4);
+          ctx.fillRect(cx - 22, tTop + tH - 24, 44, 4);
+          ctx.fillRect(cx - 22, tTop + tH - 16, 44, 4);
+
+          ctx.strokeStyle = '#8e44ad';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(cx - 23, tTop + 52);
+          ctx.lineTo(cx - 34, tTop + 70);
+          ctx.moveTo(cx + 23, tTop + 52);
+          ctx.lineTo(cx + 34, tTop + 70);
+          ctx.stroke();
+          ctx.strokeStyle = '#111';
+          ctx.lineWidth = 2;
+
+          const hY = tTop + 40;
+          ctx.fillStyle = '#f5b7b1';
+          ctx.beginPath();
+          ctx.ellipse(cx - 6, hY, 5.5, 6.5, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + 6, hY, 5.5, 6.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#000';
+          ctx.beginPath();
+          ctx.arc(cx - 6, hY + 1, 1.5, 0, Math.PI * 2);
+          ctx.arc(cx + 6, hY + 1, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#9b59b6';
+          ctx.fillRect(cx - 12, hY - 7, 24, 6);
+          ctx.beginPath();
+          ctx.moveTo(cx - 5, hY + 12);
+          ctx.lineTo(cx + 5, hY + 12);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        // Medve-Disznó-Ember (egységes felnőtt magasság: 126px)
+        if (type === 'manbearpig') {
+          ctx.fillStyle = '#111';
+          ctx.beginPath();
+          ctx.ellipse(cx - 13, bottomY - 4, 13, 5, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + 13, bottomY - 4, 13, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#5d4037';
+          ctx.fillRect(cx - 22, bottomY - 40, 44, 36);
+          ctx.beginPath();
+          ctx.roundRect(cx - 28, bottomY - 88, 56, 50, 12);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx - 30, bottomY - 62, 8, 0, Math.PI * 2);
+          ctx.arc(cx + 30, bottomY - 62, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          const hY = bottomY - 104;
+          ctx.beginPath();
+          ctx.arc(cx - 16, hY - 16, 7, 0, Math.PI * 2);
+          ctx.arc(cx + 16, hY - 16, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx, hY, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          drawEyes(cx, hY - 3, 5, 6.5);
+          ctx.fillStyle = '#f1948a';
+          ctx.beginPath();
+          ctx.ellipse(cx, hY + 8, 9, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#111';
+          ctx.beginPath();
+          ctx.arc(cx - 3, hY + 8, 1.5, 0, Math.PI * 2);
+          ctx.arc(cx + 3, hY + 8, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          return;
+        }
+
+        // Sátán (egységes felnőtt magasság: 126px)
+        if (type === 'satan') {
+          ctx.fillStyle = '#111';
+          ctx.beginPath();
+          ctx.ellipse(cx - 12, bottomY - 4, 12, 5, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + 12, bottomY - 4, 12, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#2c3e50';
+          ctx.fillRect(cx - 20, bottomY - 40, 40, 36);
+          ctx.fillStyle = '#c0392b';
+          ctx.beginPath();
+          ctx.roundRect(cx - 28, bottomY - 88, 56, 50, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx - 30, bottomY - 62, 8, 0, Math.PI * 2);
+          ctx.arc(cx + 30, bottomY - 62, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          const hY = bottomY - 104;
+          ctx.fillStyle = '#f4d03f';
+          ctx.beginPath();
+          ctx.moveTo(cx - 14, hY - 15);
+          ctx.lineTo(cx - 22, hY - 26);
+          ctx.lineTo(cx - 6, hY - 20);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(cx + 14, hY - 15);
+          ctx.lineTo(cx + 22, hY - 26);
+          ctx.lineTo(cx + 6, hY - 20);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#c0392b';
+          ctx.beginPath();
+          ctx.arc(cx, hY, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          drawEyes(cx, hY - 1, 5.2, 7.2);
+          ctx.fillStyle = '#111';
+          ctx.beginPath();
+          ctx.moveTo(cx - 5, hY + 11);
+          ctx.lineTo(cx + 5, hY + 11);
+          ctx.lineTo(cx, hY + 18);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+          return;
+        }
+
+        const isAdult = ADULTS.includes(type);
+
+        // Egységes méretek: gyerekek = 84px, felnőttek = 126px (+42px = 1 fejmagasság)
+        const legH = isAdult ? 36 : 13;
+        const torsoH = isAdult ? 48 : 31;
+        const wideChars = [
+          'chef',
+          'sheila',
+          'barbrady',
+          'crabtree',
+          'pc_principal',
+          'jimbo',
+          'mimsy',
+        ];
+        const torsoW = wideChars.includes(type) ? 54 : isAdult ? 46 : 42;
+        const headR = isAdult ? 22 : 21;
+
+        ctx.fillStyle = '#111';
+        ctx.beginPath();
+        ctx.ellipse(cx - 11, bottomY - 4, isAdult ? 12 : 11, 4.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + 11, bottomY - 4, isAdult ? 12 : 11, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const pantsColors = {
+          kenny: '#d35400',
+          kyle: '#2c3e50',
+          stan: '#2980b9',
+          butters: '#1f618d',
+          wendy: '#f1c40f',
+          tolkien: '#2c3e50',
+          clyde: '#34495e',
+          craig: '#1a5276',
+          tweek: '#283747',
+          jimmy: '#5d6d7e',
+          bebe: '#2980b9',
+          heidi: '#2c3e50',
+          ike: '#2980b9',
+          pip: '#2c3e50',
+          red: '#5dade2',
+          scott: '#283747',
+          nathan: '#2c3e50',
+          mimsy: '#1f618d',
+          henrietta: '#111',
+          michael: '#111',
+          pete: '#111',
+          firkle: '#111',
+          shelley: '#5dade2',
+          randy: '#2471a3',
+          sharon: '#34495e',
+          gerald: '#2e4053',
+          sheila: '#4a235a',
+          liane: '#5d6d7e',
+          stuart: '#2c3e50',
+          mrs_mccormick: '#1f618d',
+          stephen: '#5d4037',
+          linda: '#2874a6',
+          garrison: '#34495e',
+          mackey: '#2c3e50',
+          chef: '#2c3e50',
+          mr_slave: '#111',
+          jesus: '#f8f9f9',
+          victoria: '#283747',
+          pc_principal: '#2c3e50',
+          barbrady: '#1f618d',
+          crabtree: '#2c3e50',
+          tuong: '#34495e',
+          jimbo: '#2e4053',
+          ned: '#4d5656',
+        };
+        ctx.fillStyle = pantsColors[type] || '#2980b9';
+        const pantsW = isAdult ? 38 : 34;
+        ctx.fillRect(cx - pantsW / 2, bottomY - 4 - legH, pantsW, legH);
+        if (isAdult && type !== 'jesus') {
+          ctx.beginPath();
+          ctx.moveTo(cx, bottomY - 4 - legH + 6);
+          ctx.lineTo(cx, bottomY - 4);
+          ctx.stroke();
+        }
+
+        const bTop = bottomY - 4 - legH - torsoH;
+        const torsoColors = {
+          stan: '#8d5524',
+          kyle: '#e67e22',
+          kenny: '#e67e22',
+          butters: '#48c9b0',
+          wendy: '#9b59b6',
+          tolkien: '#7d3c98',
+          clyde: '#922b21',
+          craig: '#2980b9',
+          tweek: '#82e0aa',
+          jimmy: '#f4d03f',
+          bebe: '#c0392b',
+          heidi: '#27ae60',
+          ike: '#c0392b',
+          pip: '#a93226',
+          red: '#e74c3c',
+          scott: '#2471a3',
+          nathan: '#f4d03f',
+          mimsy: '#7fb3d5',
+          henrietta: '#1c2833',
+          michael: '#111',
+          pete: '#111',
+          firkle: '#1c2833',
+          shelley: '#ec7063',
+          randy: '#5dade2',
+          sharon: '#a04000',
+          gerald: '#d4ac0d',
+          sheila: '#cb4335',
+          liane: '#48c9b0',
+          stuart: '#7f8c8d',
+          mrs_mccormick: '#76d7c4',
+          stephen: '#85929e',
+          linda: '#f5b041',
+          garrison: '#27ae60',
+          mackey: '#85c1e9',
+          chef: '#c0392b',
+          mr_slave: '#1c2833',
+          jesus: '#fdfefe',
+          victoria: '#f4d03f',
+          pc_principal: '#5dade2',
+          barbrady: '#5dade2',
+          crabtree: '#5dade2',
+          tuong: '#f7dc6f',
+          jimbo: '#e67e22',
+          ned: '#5d6d7e',
+        };
+
+        ctx.fillStyle = torsoColors[type] || '#e67e22';
+        ctx.beginPath();
+        ctx.roundRect(cx - torsoW / 2, bTop, torsoW, torsoH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        if (
+          [
+            'stan',
+            'kyle',
+            'kenny',
+            'butters',
+            'wendy',
+            'clyde',
+            'craig',
+            'bebe',
+            'heidi',
+            'red',
+            'barbrady',
+          ].includes(type)
+        ) {
+          ctx.beginPath();
+          ctx.moveTo(cx, bTop + 4);
+          ctx.lineTo(cx, bTop + torsoH - 1);
+          ctx.stroke();
+        }
+        if (type === 'tolkien') {
+          ctx.fillStyle = '#f1c40f';
+          ctx.font = 'bold 17px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('T', cx, bTop + 21);
+          ctx.textAlign = 'left';
+        } else if (type === 'pip' || type === 'pc_principal') {
+          ctx.fillStyle = '#1f618d';
+          ctx.fillRect(cx - 3, bTop + 4, 6, torsoH - 12);
+        } else if (type === 'mackey') {
+          ctx.fillStyle = '#1f618d';
+          ctx.beginPath();
+          ctx.moveTo(cx - 3, bTop + 4);
+          ctx.lineTo(cx + 3, bTop + 4);
+          ctx.lineTo(cx + 4, bTop + 34);
+          ctx.lineTo(cx, bTop + 40);
+          ctx.lineTo(cx - 4, bTop + 34);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'chef') {
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(cx - 18, bTop + 16, 36, torsoH - 16);
+          ctx.strokeRect(cx - 18, bTop + 16, 36, torsoH - 16);
+        } else if (type === 'jesus') {
+          ctx.fillStyle = '#c0392b';
+          ctx.beginPath();
+          ctx.moveTo(cx - 18, bTop + 2);
+          ctx.lineTo(cx + 16, bTop + torsoH);
+          ctx.lineTo(cx + 22, bTop + torsoH - 6);
+          ctx.lineTo(cx - 10, bTop);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'mrs_mccormick') {
+          ctx.fillStyle = '#111';
+          ctx.font = 'bold 7px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('STUPID', cx, bTop + 22);
+          ctx.textAlign = 'left';
+        } else if (type === 'barbrady') {
+          ctx.fillStyle = '#f1c40f';
+          ctx.beginPath();
+          ctx.arc(cx - 11, bTop + 14, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        const handColors = {
+          stan: '#d92626',
+          kyle: '#1e8449',
+          kenny: '#6e2c00',
+          butters: '#2e86c1',
+          wendy: '#f1c40f',
+          clyde: '#2980b9',
+          craig: '#1f618d',
+          bebe: '#e74c3c',
+          heidi: '#d4ac0d',
+          red: '#9b59b6',
+          tolkien: '#5c3824',
+          chef: '#5c3824',
+        };
+        ctx.fillStyle = handColors[type] || '#ffe0bd';
+        const handY = bTop + torsoH * 0.56;
+        ctx.beginPath();
+        ctx.arc(cx - torsoW / 2 - 2, handY, isAdult ? 6.5 : 7, 0, Math.PI * 2);
+        ctx.arc(cx + torsoW / 2 + 2, handY, isAdult ? 6.5 : 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (type === 'jimmy') {
+          ctx.strokeStyle = '#95a5a6';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(cx - 23, bTop + 8);
+          ctx.lineTo(cx - 25, bottomY - 2);
+          ctx.moveTo(cx + 23, bTop + 8);
+          ctx.lineTo(cx + 25, bottomY - 2);
+          ctx.stroke();
+          ctx.strokeStyle = '#111';
+          ctx.lineWidth = 2;
+        }
+
+        if (type === 'garrison') {
+          const px = cx + torsoW / 2 + 4,
+            py = handY - 12;
+          ctx.fillStyle = '#27ae60';
+          ctx.beginPath();
+          ctx.arc(px, py, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#111';
+          ctx.fillRect(px - 9, py - 7, 18, 3);
+          ctx.fillRect(px - 5, py - 14, 10, 8);
+        }
+
+        const hY = bTop - headR + 4;
+
+        if (type === 'kenny') {
+          ctx.fillStyle = '#e67e22';
+          ctx.beginPath();
+          ctx.arc(cx, hY, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#6e2c00';
+          ctx.beginPath();
+          ctx.ellipse(cx, hY + 1, 15, 13, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffe0bd';
+          ctx.beginPath();
+          ctx.ellipse(cx, hY + 1, 11, 9, 0, 0, Math.PI * 2);
+          ctx.fill();
+          drawEyes(cx, hY + 1, 4.5, 6);
+          ctx.restore();
+          return;
+        }
+
+        if (type === 'ike') {
+          ctx.fillStyle = '#ffe0bd';
+          ctx.beginPath();
+          ctx.arc(cx, hY + 1, 20, 0, Math.PI);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx, hY - 2, 20, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#000';
+          ctx.beginPath();
+          ctx.arc(cx - 6, hY - 7, 2.2, 0, Math.PI * 2);
+          ctx.arc(cx + 6, hY - 7, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(cx, hY - 22);
+          ctx.lineTo(cx - 5, hY - 28);
+          ctx.moveTo(cx, hY - 22);
+          ctx.lineTo(cx + 4, hY - 29);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        const longHairTypes = [
+          'wendy',
+          'bebe',
+          'red',
+          'henrietta',
+          'michael',
+          'pete',
+          'sharon',
+          'sheila',
+          'liane',
+          'mrs_mccormick',
+          'linda',
+          'shelley',
+          'jesus',
+          'victoria',
+          'crabtree',
+        ];
+        if (longHairTypes.includes(type)) {
+          const backHairCol = {
+            wendy: '#111',
+            bebe: '#f4d03f',
+            red: '#d35400',
+            henrietta: '#111',
+            michael: '#111',
+            pete: '#111',
+            sharon: '#5d4037',
+            sheila: '#b03a2e',
+            liane: '#6e2c00',
+            mrs_mccormick: '#a04000',
+            linda: '#784212',
+            shelley: '#6e2c00',
+            jesus: '#5d4037',
+            victoria: '#f4d03f',
+            crabtree: '#7f8c8d',
+          }[type];
+          ctx.fillStyle = backHairCol;
+          if (type === 'sheila' || type === 'victoria' || type === 'crabtree') {
+            ctx.beginPath();
+            ctx.ellipse(cx, hY - 12, 24, 25, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else if (type === 'bebe') {
+            for (let a = 0; a < Math.PI * 2; a += 0.65) {
+              ctx.beginPath();
+              ctx.arc(cx + Math.cos(a) * 20, hY + Math.sin(a) * 18, 8, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+          } else {
+            ctx.beginPath();
+            ctx.roundRect(
+              cx - 24,
+              hY - 16,
+              48,
+              ['wendy', 'jesus', 'red', 'henrietta'].includes(type) ? 40 : 32,
+              12,
+            );
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+
+        const skinCol = type === 'tolkien' || type === 'chef' ? '#6e3b1e' : '#ffe0bd';
+        ctx.fillStyle = skinCol;
+        ctx.beginPath();
+        if (type === 'mackey') {
+          ctx.ellipse(cx, hY - 4, 26, 26, 0, 0, Math.PI * 2);
+        } else {
+          ctx.arc(cx, hY, headR, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.stroke();
+
+        if (type === 'ned') {
+          // Ned hangképzője a torkánál
+          ctx.fillStyle = '#95a5a6';
+          ctx.fillRect(cx - 4, hY + 18, 8, 7);
+          ctx.strokeRect(cx - 4, hY + 18, 8, 7);
+        }
+
+        // Szemek és szemüvegek
+        if (type === 'pc_principal' || type === 'barbrady' || type === 'ned') {
+          // Napszemüveg
+          ctx.fillStyle = '#111';
+          ctx.beginPath();
+          ctx.roundRect(cx - 16, hY - 7, 14, 9, 2);
+          ctx.roundRect(cx + 2, hY - 7, 14, 9, 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(cx - 2, hY - 4);
+          ctx.lineTo(cx + 2, hY - 4);
+          ctx.stroke();
+        } else {
+          drawEyes(cx, type === 'mackey' ? hY - 5 : hY, 5.2, 7.2);
+          if (
+            [
+              'gerald',
+              'garrison',
+              'mackey',
+              'scott',
+              'nathan',
+              'victoria',
+              'tuong',
+              'jimbo',
+            ].includes(type)
+          ) {
+            const gy = type === 'mackey' ? hY - 6 : hY - 1;
+            ctx.strokeStyle = '#111';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(cx - 6, gy, 7.5, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(cx + 6, gy, 7.5, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.lineWidth = 2;
+          }
+        }
+
+        // Csukott száj, bajusz, szakáll vagy fogszabályzó minden szereplőnél
+        if (type === 'shelley') {
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(cx - 7, hY + 8, 14, 5);
+          ctx.strokeRect(cx - 7, hY + 8, 14, 5);
+          ctx.strokeStyle = '#7f8c8d';
+          ctx.beginPath();
+          ctx.moveTo(cx - 9, hY + 10.5);
+          ctx.lineTo(cx + 9, hY + 10.5);
+          ctx.stroke();
+          ctx.strokeStyle = '#111';
+        } else if (type === 'randy' || type === 'tuong') {
+          ctx.fillStyle = type === 'randy' ? '#3e2723' : '#111';
+          ctx.fillRect(cx - 8, hY + 6, 16, 4);
+          ctx.beginPath();
+          ctx.moveTo(cx - 4, hY + 13);
+          ctx.lineTo(cx + 4, hY + 13);
+          ctx.stroke();
+        } else if (type === 'gerald' || type === 'jesus' || type === 'chef') {
+          ctx.fillStyle = type === 'gerald' ? '#a04000' : type === 'chef' ? '#1c2833' : '#5d4037';
+          ctx.beginPath();
+          ctx.arc(cx, hY + 8, 12, 0.1, Math.PI - 0.1);
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = '#fff';
+          ctx.beginPath();
+          ctx.moveTo(cx - 5, hY + 10);
+          ctx.lineTo(cx + 5, hY + 10);
+          ctx.stroke();
+          ctx.strokeStyle = '#111';
+        } else if (type === 'mr_slave') {
+          ctx.fillStyle = '#3e2723';
+          ctx.beginPath();
+          ctx.moveTo(cx - 9, hY + 9);
+          ctx.lineTo(cx, hY + 5);
+          ctx.lineTo(cx + 9, hY + 9);
+          ctx.lineTo(cx + 9, hY + 13);
+          ctx.lineTo(cx, hY + 9);
+          ctx.lineTo(cx - 9, hY + 13);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(cx - 4, hY + 10);
+          ctx.lineTo(cx + 4, hY + 10);
+          ctx.stroke();
+        }
+
+        if (type === 'stan') {
+          ctx.fillStyle = '#2980b9';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 5, 20.5, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#d92626';
+          ctx.fillRect(cx - 21, hY - 9, 42, 6);
+          ctx.strokeRect(cx - 21, hY - 9, 42, 6);
+          ctx.beginPath();
+          ctx.arc(cx, hY - 27, 6.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'kyle') {
+          ctx.fillStyle = '#27ae60';
+          ctx.beginPath();
+          ctx.roundRect(cx - 22, hY - 24, 44, 17, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.roundRect(cx - 25, hY - 10, 8, 17, 4);
+          ctx.roundRect(cx + 17, hY - 10, 8, 17, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#145a32';
+          ctx.fillRect(cx - 17, hY - 15, 34, 7);
+          ctx.strokeRect(cx - 17, hY - 15, 34, 7);
+        } else if (type === 'butters') {
+          ctx.fillStyle = '#f4d03f';
+          ctx.beginPath();
+          ctx.moveTo(cx - 14, hY - 14);
+          ctx.lineTo(cx - 4, hY - 28);
+          ctx.lineTo(cx + 2, hY - 19);
+          ctx.lineTo(cx + 8, hY - 27);
+          ctx.lineTo(cx + 15, hY - 14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'wendy') {
+          ctx.fillStyle = '#ff69b4';
+          ctx.beginPath();
+          ctx.ellipse(cx, hY - 18, 22, 8, -0.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'tolkien') {
+          ctx.fillStyle = '#111';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 6, 20, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.fill();
+        } else if (type === 'clyde') {
+          ctx.fillStyle = '#6e2c00';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 6, 21, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'craig') {
+          ctx.fillStyle = '#2471a3';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 5, 21, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillRect(cx - 22, hY - 7, 7, 16);
+          ctx.strokeRect(cx - 22, hY - 7, 7, 16);
+          ctx.fillRect(cx + 15, hY - 7, 7, 16);
+          ctx.strokeRect(cx + 15, hY - 7, 7, 16);
+          ctx.fillStyle = '#f1c40f';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 27, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'tweek') {
+          ctx.fillStyle = '#f7dc6f';
+          ctx.beginPath();
+          ctx.moveTo(cx - 19, hY - 8);
+          ctx.lineTo(cx - 24, hY - 22);
+          ctx.lineTo(cx - 10, hY - 18);
+          ctx.lineTo(cx - 4, hY - 30);
+          ctx.lineTo(cx + 3, hY - 19);
+          ctx.lineTo(cx + 12, hY - 29);
+          ctx.lineTo(cx + 14, hY - 17);
+          ctx.lineTo(cx + 24, hY - 20);
+          ctx.lineTo(cx + 19, hY - 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'jimmy') {
+          ctx.fillStyle = '#5d4037';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 7, 20.5, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'heidi') {
+          ctx.fillStyle = '#784212';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 5, 21, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#d35400';
+          ctx.fillRect(cx - 21, hY - 9, 42, 6);
+          ctx.strokeRect(cx - 21, hY - 9, 42, 6);
+        } else if (type === 'pip') {
+          ctx.fillStyle = '#f7dc6f';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 7, 20.5, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'scott') {
+          ctx.fillStyle = '#6e2c00';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 7, 20.5, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'nathan' || type === 'mimsy') {
+          ctx.fillStyle = type === 'nathan' ? '#5d4037' : '#f4d03f';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 6, 20.5, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'firkle') {
+          ctx.fillStyle = '#111';
+          ctx.beginPath();
+          ctx.moveTo(cx - 18, hY - 10);
+          ctx.lineTo(cx - 8, hY - 28);
+          ctx.lineTo(cx + 2, hY - 16);
+          ctx.lineTo(cx + 12, hY - 29);
+          ctx.lineTo(cx + 19, hY - 10);
+          ctx.closePath();
+          ctx.fill();
+        } else if (type === 'randy' || type === 'stuart' || type === 'stephen') {
+          ctx.fillStyle = type === 'randy' ? '#2c2c2c' : type === 'stuart' ? '#784212' : '#5d4037';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 7, 21.5, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'gerald') {
+          ctx.fillStyle = '#2980b9';
+          ctx.beginPath();
+          ctx.ellipse(cx, hY - 21, 9, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'garrison') {
+          ctx.fillStyle = '#bdc3c7';
+          ctx.beginPath();
+          ctx.arc(cx - 19, hY - 2, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx + 19, hY - 2, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'mackey') {
+          ctx.fillStyle = '#5d4037';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 12, 23, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.fill();
+        } else if (type === 'chef') {
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(cx - 17, hY - 46, 34, 28);
+          ctx.strokeRect(cx - 17, hY - 46, 34, 28);
+          ctx.beginPath();
+          ctx.arc(cx, hY - 46, 19, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'mr_slave') {
+          ctx.fillStyle = '#111';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 6, 21.5, Math.PI, 0);
+          ctx.fill();
+          ctx.fillRect(cx - 24, hY - 8, 48, 5);
+        } else if (type === 'jesus') {
+          ctx.strokeStyle = '#f1c40f';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(cx, hY - 30, 16, 4.5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = '#111';
+          ctx.lineWidth = 2;
+        } else if (type === 'barbrady') {
+          ctx.fillStyle = '#1f618d';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 5, 22, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#f1c40f';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 15, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'tuong') {
+          ctx.fillStyle = '#f4d03f';
+          ctx.beginPath();
+          ctx.moveTo(cx - 24, hY - 14);
+          ctx.lineTo(cx, hY - 32);
+          ctx.lineTo(cx + 24, hY - 14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (type === 'jimbo') {
+          ctx.fillStyle = '#2980b9';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 6, 21.5, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#f1c40f';
+          ctx.fillRect(cx - 10, hY - 21, 20, 7);
+        } else if (type === 'ned') {
+          ctx.fillStyle = '#27ae60';
+          ctx.beginPath();
+          ctx.arc(cx, hY - 6, 21.5, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#f1c40f';
+          ctx.fillRect(cx - 8, hY - 21, 16, 7);
+        }
+
+        ctx.restore();
       }
 
-      // Ritka karakter cameo a ház előtt
-      if (b.cameo && b.cameo !== 'group') {
-        drawFriend(b.cameo, b.x + b.w * 0.75, by);
-      }
-    }
-  });
-
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, groundY - 14, W, 26);
-  ctx.fillStyle = '#566573'; ctx.fillRect(0, groundY + 12, W, H - groundY);
-  ctx.fillStyle = '#f4d03f';
-  const stripeStep = (frame * currentWorldSpeed) % 110;
-  for (let i = -stripeStep; i < W; i += 110) ctx.fillRect(i, groundY + 48, 55, 8);
-
-  ctx.fillStyle = 'rgba(255,255,255,.85)';
-  snowflakes.forEach(s => {
-    s.y += s.sy; s.x -= currentWorldSpeed * 0.4 + Math.sin(frame * 0.02 + s.d) * 0.5;
-    if (s.y > groundY) s.y = 0; if (s.x < 0) s.x = W;
-    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
-  });
-}
-function spawnObstacle() {
-  const r = Math.random();
-  const highFly = Math.random() > 0.45;
-
-  if (r < 0.08) {
-    obstacles.push({ t: 'mh', x: W + 40, y: groundY - 22, w: 68, h: 28, s: baseGameSpeed });
-  } else if (r < 0.24) {
-    obstacles.push({ t: 'sm', x: W + 40, y: groundY - 68, w: 42, h: 68, s: baseGameSpeed });
-  } else if (r < 0.39) {
-    obstacles.push({ t: 'barrel', x: W + 40, y: groundY - 60, w: 40, h: 60, s: baseGameSpeed });
-  } else if (r < 0.52) {
-    obstacles.push({ t: 'hankey', x: W + 40, y: groundY - 48, w: 28, h: 48, s: baseGameSpeed + 0.4 });
-  } else if (r < 0.64) {
-    obstacles.push({ t: 'skate', x: W + 40, y: groundY - 28, w: 56, h: 28, s: baseGameSpeed + 1.0 });
-  } else if (r < 0.76) {
-    const flyY = highFly ? groundY - 126 : groundY - 34;
-    obstacles.push({ t: 'sb', x: W + 40, y: flyY, w: 28, h: 28, s: baseGameSpeed + 1.4 });
-  } else if (r < 0.88) {
-    const flyY = highFly ? groundY - 130 : groundY - 36;
-    obstacles.push({ t: 'star', x: W + 40, y: flyY, w: 32, h: 32, s: baseGameSpeed + 1.6 });
-  } else {
-    const flyY = highFly ? groundY - 136 : groundY - 38;
-    obstacles.push({ t: 'ufo', x: W + 40, y: flyY, w: 84, h: 36, s: baseGameSpeed + 1.5 });
-  }
-}
-
-function updateObstacles() {
-  if (++obsTimer > 190 + Math.random() * 120) { spawnObstacle(); obsTimer = 0; }
-  for (let i = obstacles.length - 1; i >= 0; i--) {
-    const o = obstacles[i];
-    if (!(cartman.isDucking && (o.t === 'mh' || o.t === 'sm' || o.t === 'barrel'))) {
-      o.x -= o.s;
-    }
-
-    ctx.lineWidth = 2;
-
-    if (o.t === 'mh') {
-      ctx.fillStyle = '#1c2833'; ctx.beginPath(); ctx.ellipse(o.x + o.w / 2, groundY, o.w / 2, 10, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#e74c3c'; ctx.lineWidth = 2.5; ctx.stroke();
-      ctx.fillStyle = '#7f8c8d'; ctx.beginPath(); ctx.ellipse(o.x + o.w + 14, groundY - 2, 20, 7, -0.25, 0, Math.PI * 2); ctx.fill();
-    } else if (o.t === 'sm') {
-      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#333';
-      ctx.beginPath(); ctx.arc(o.x + 21, o.y + 48, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(o.x + 21, o.y + 24, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(o.x + 21, o.y + 7, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.moveTo(o.x + 15, o.y + 7); ctx.lineTo(o.x + 2, o.y + 9); ctx.lineTo(o.x + 15, o.y + 11); ctx.fill();
-    } else if (o.t === 'barrel') {
-      ctx.fillStyle = '#5d6d7e'; ctx.strokeStyle = '#111'; ctx.fillRect(o.x + 3, o.y + 14, 34, 46); ctx.strokeRect(o.x + 3, o.y + 14, 34, 46);
-      ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.moveTo(o.x + 7, o.y + 14); ctx.lineTo(o.x + 14, o.y); ctx.lineTo(o.x + 21, o.y + 12); ctx.lineTo(o.x + 28, o.y + 2); ctx.lineTo(o.x + 33, o.y + 14); ctx.fill();
-    } else if (o.t === 'hankey') {
-      ctx.fillStyle = '#6e2c00'; ctx.strokeStyle = '#111';
-      ctx.beginPath(); ctx.roundRect(o.x + 5, o.y + 12, 18, 36, 9); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(o.x + 11, o.y + 22, 3, 0, Math.PI * 2); ctx.arc(o.x + 17, o.y + 22, 3, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#d92626'; ctx.beginPath(); ctx.moveTo(o.x + 5, o.y + 14); ctx.lineTo(o.x + 14, o.y); ctx.lineTo(o.x + 23, o.y + 14); ctx.fill();
-    } else if (o.t === 'skate') {
-      ctx.fillStyle = '#d92626'; ctx.strokeStyle = '#111'; ctx.fillRect(o.x + 4, o.y + 12, 48, 7); ctx.strokeRect(o.x + 4, o.y + 12, 48, 7);
-      ctx.fillStyle = '#f1c40f'; ctx.beginPath(); ctx.arc(o.x + 14, o.y + 23, 5, 0, Math.PI * 2); ctx.arc(o.x + 42, o.y + 23, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    } else if (o.t === 'sb') {
-      ctx.fillStyle = '#ebf5fb'; ctx.strokeStyle = '#2980b9'; ctx.beginPath(); ctx.arc(o.x + 14, o.y + 14, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(o.x + 30, o.y + 8); ctx.lineTo(o.x + 48, o.y + 8); ctx.moveTo(o.x + 30, o.y + 20); ctx.lineTo(o.x + 44, o.y + 20); ctx.stroke();
-    } else if (o.t === 'star') {
-      ctx.save();
-      ctx.translate(o.x + 16, o.y + 16);
-      ctx.rotate(frame * 0.25);
-      ctx.fillStyle = '#bdc3c7'; ctx.strokeStyle = '#111';
-      ctx.beginPath();
-      for (let k = 0; k < 4; k++) {
-        ctx.rotate(Math.PI / 2);
-        ctx.moveTo(0, -16); ctx.lineTo(4, -4); ctx.lineTo(16, 0); ctx.lineTo(4, 4);
-      }
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.restore();
-    } else if (o.t === 'ufo') {
-      ctx.fillStyle = '#95a5a6'; ctx.strokeStyle = '#111';
-      ctx.beginPath(); ctx.ellipse(o.x + 42, o.y + 24, 42, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#58d68d';
-      ctx.beginPath(); ctx.arc(o.x + 42, o.y + 17, 19, Math.PI, 0); ctx.fill(); ctx.stroke();
-    }
-
-    const pad = 5;
-    if (
-      cartman.x + pad < o.x + o.w - pad &&
-      cartman.x + cartman.w - pad > o.x + pad &&
-      cartman.y + pad < o.y + o.h - pad &&
-      cartman.y + cartman.h - pad > o.y + pad
-    ) {
-      if (o.t === 'mh') {
-        cartman.x = 180;
-        cartman.y = groundY - cartman.normalH;
-        cartman.vy = 0;
-        cartman.isGrounded = true;
-        cartman.isDucking = false;
-        cartman.h = cartman.normalH;
+      let mountains = [],
+        trees = [],
+        buildings = [];
+      let props = [],
+        snowflakes = [],
         obstacles = [];
-        resetFlash = 35;
-        return;
-      } else {
-        hitFlash = 15;
-        obstacles.splice(i, 1);
-        continue;
+
+      const buildingTemplates = [
+        { id: 'bus', type: 'busstop', w: 270, h: 175, special: false },
+        {
+          id: 'hosp',
+          type: 'hospital',
+          col: '#fdfefe',
+          rf: '#566573',
+          w: 390,
+          h: 300,
+          lbl: "HELL'S PASS HOSPITAL",
+          lcol: '#c0392b',
+          special: true,
+        },
+        {
+          id: 'pol',
+          type: 'police',
+          col: '#5d6d7e',
+          rf: '#2c3e50',
+          w: 320,
+          h: 280,
+          lbl: 'SOUTH PARK POLICE',
+          lcol: '#1f618d',
+          special: true,
+        },
+        {
+          id: 'kfc',
+          type: 'shop',
+          col: '#f8f9f9',
+          rf: '#cb4335',
+          w: 310,
+          h: 270,
+          lbl: 'KFC',
+          lcol: '#cb4335',
+          special: true,
+        },
+        {
+          id: 'wok',
+          type: 'shop',
+          col: '#f7dc6f',
+          rf: '#b03a2e',
+          w: 300,
+          h: 270,
+          lbl: 'CITY WOK',
+          lcol: '#922b21',
+          special: true,
+        },
+        {
+          id: 'sch',
+          type: 'school',
+          col: '#a93226',
+          rf: '#424949',
+          w: 410,
+          h: 300,
+          lbl: 'SOUTH PARK ELEMENTARY',
+          lcol: '#111',
+          special: true,
+        },
+      ];
+
+      const pick = (a) => a[Math.floor(Math.random() * a.length)];
+      const rnd = (a, b) => Math.round(a + Math.random() * (b - a));
+      const wallCols = [
+        '#7fb3d5',
+        '#a9dfbf',
+        '#f5cba7',
+        '#d7bde2',
+        '#f9e79f',
+        '#f5b7b1',
+        '#aab7b8',
+        '#76d7c4',
+        '#e59866',
+        '#fdebd0',
+        '#85929e',
+        '#c39bd3',
+        '#cd6155',
+        '#82e0aa',
+      ];
+      const roofCols = [
+        '#2874a6',
+        '#1e8449',
+        '#a04000',
+        '#6c3483',
+        '#b7950b',
+        '#922b21',
+        '#424949',
+        '#117864',
+        '#6e4b3a',
+        '#1f3a5f',
+      ];
+      let lastWall = '';
+
+      const allCharacters = [
+        'stan',
+        'kyle',
+        'kenny',
+        'butters',
+        'wendy',
+        'tolkien',
+        'clyde',
+        'craig',
+        'tweek',
+        'jimmy',
+        'timmy',
+        'bebe',
+        'heidi',
+        'ike',
+        'pip',
+        'red',
+        'scott',
+        'nathan',
+        'mimsy',
+        'henrietta',
+        'michael',
+        'pete',
+        'firkle',
+        'randy',
+        'sharon',
+        'shelley',
+        'gerald',
+        'sheila',
+        'liane',
+        'stuart',
+        'mrs_mccormick',
+        'stephen',
+        'linda',
+        'garrison',
+        'mackey',
+        'chef',
+        'towelie',
+        'mr_slave',
+        'jesus',
+        'victoria',
+        'pc_principal',
+        'barbrady',
+        'crabtree',
+        'tuong',
+        'jimbo',
+        'ned',
+        'marvin',
+        'manbearpig',
+        'satan',
+      ];
+      const TRIO = ['stan', 'kyle', 'kenny'];
+      let remainingCast = [];
+
+      function refillCast() {
+        remainingCast = allCharacters.filter((name) => !TRIO.includes(name));
+        for (let i = remainingCast.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [remainingCast[i], remainingCast[j]] = [remainingCast[j], remainingCast[i]];
+        }
       }
-    }
 
-    if (o.x + o.w < -80) obstacles.splice(i, 1);
-  }
-}
+      function makeHouse() {
+        lastWall = pick(wallCols.filter((c) => c !== lastWall));
+        const gar = Math.random() < 0.45;
+        return {
+          id: 'house',
+          type: 'house',
+          col: lastWall,
+          rf: pick(roofCols),
+          w: rnd(gar ? 320 : 240, gar ? 390 : 340),
+          h: rnd(235, 300),
+          rh: rnd(45, 90),
+          gar,
+          chim: Math.random() < 0.55,
+          door: pick(['#5d4037', '#922b21', '#1b4f72', '#145a32', '#4a235a']),
+        };
+      }
 
-function gameLoop() {
-  if (!cartman.isDucking) frame++;
-  ctx.clearRect(0, 0, W, H);
-  drawBackground();
-  cartman.update();
-  cartman.draw();
-  updateObstacles();
+      function makeCameo() {
+        if (remainingCast.length === 0) refillCast();
+        return remainingCast.pop();
+      }
 
-  if (hitFlash > 0) {
-    ctx.fillStyle = `rgba(231, 76, 60, ${hitFlash * 0.025})`;
-    ctx.fillRect(0, 0, W, H);
-    hitFlash--;
-  }
+      // A háttérszereplők Cartmannél kicsit kisebbek, mert messzebb állnak
+      function figureScale(name) {
+        if (name === 'marvin') return 0.72;
+        const tall = ADULTS.includes(name) || ['towelie', 'manbearpig', 'satan'].includes(name);
+        return tall ? 0.9 : 0.86;
+      }
+      function drawFigure(c, cx, by) {
+        const scale = figureScale(c);
+        ctx.save();
+        ctx.translate(cx, by);
+        ctx.scale(scale, scale);
+        drawFriend(c, 0, 0);
+        ctx.restore();
+      }
 
-  if (resetFlash > 0) {
-    ctx.fillStyle = `rgba(255, 255, 255, ${resetFlash * 0.028})`;
-    ctx.fillRect(0, 0, W, H);
-    resetFlash--;
-  }
+      function addGapProp(startX, gap) {
+        if (gap > 100 && Math.random() < 0.45)
+          props.push({ type: 'person', who: makeCameo(), x: startX + gap / 2 });
+        else if (gap > 170)
+          props.push({
+            type: pick(['lamp', 'hydrant', 'fence', 'snowpile']),
+            x: startX + gap * 0.45,
+          });
+      }
+      const nextGap = () => (Math.random() < 0.3 ? rnd(50, 110) : rnd(120, 340));
 
-  requestAnimationFrame(gameLoop);
-}
+      function getNextBuilding() {
+        let b;
+        const r = Math.random();
+        const hasBus = buildings.some((x) => x.type === 'busstop');
+        const others = buildingTemplates.filter(
+          (t) =>
+            t.id !== lastBuildingId &&
+            !(t.id === 'bus' && hasBus) &&
+            (t.special ? r < 0.18 : r >= 0.18 && r < 0.3),
+        );
+        b = others.length ? pick(others) : makeHouse();
+        lastBuildingId = b.id;
 
-gameLoop();
-</script>
-</body>
+        let cameo = null;
+        if (b.type !== 'busstop') {
+          if (b.id === 'wok' && remainingCast.includes('tuong')) {
+            cameo = remainingCast.splice(remainingCast.indexOf('tuong'), 1)[0];
+          } else if (Math.random() < 0.45) {
+            cameo = makeCameo();
+          }
+        }
+        return { ...b, cameo };
+      }
+
+      function initWorld() {
+        W = canvas.width = window.innerWidth;
+        H = canvas.height = window.innerHeight;
+        groundY = H - 100;
+        cartman.y = groundY - cartman.h;
+        obstacles = [];
+
+        mountains = [];
+        for (let i = 0; i < Math.ceil(W / 350) + 2; i++) {
+          mountains.push({
+            x: i * 360 - 100,
+            w: 500 + Math.random() * 180,
+            h: H * 0.6 + Math.random() * (H * 0.18),
+          });
+        }
+
+        trees = [];
+        for (let i = 0; i < Math.ceil(W / 160) + 3; i++) {
+          trees.push({ x: i * 170 + Math.random() * 60, s: 1.15 + Math.random() * 0.65 });
+        }
+
+        buildings = [];
+        props = [];
+        let curX = 60;
+        while (curX < W + 800) {
+          const bus = buildingTemplates.find((t) => t.id === 'bus');
+          const b = buildings.length === 1 ? { ...bus, cameo: null } : getNextBuilding();
+          lastBuildingId = b.id;
+          b.x = curX;
+          buildings.push(b);
+          const gap = nextGap();
+          addGapProp(curX + b.w, gap);
+          curX += b.w + gap;
+        }
+
+        snowflakes = Array.from({ length: 90 }, () => ({
+          x: Math.random() * W,
+          y: Math.random() * groundY,
+          r: 2 + Math.random() * 3,
+          sy: 0.5 + Math.random() * 1.1,
+          d: Math.random() * 3,
+        }));
+      }
+
+      window.addEventListener('resize', initWorld);
+      initWorld();
+      function drawTree(x, s) {
+        ctx.save();
+        ctx.translate(x, groundY);
+        ctx.scale(s, s);
+        ctx.fillStyle = '#5d4037';
+        ctx.fillRect(-5, -24, 10, 24);
+        ctx.fillStyle = '#145a32';
+        for (let i = 0; i < 3; i++) {
+          const y = -20 - i * 24,
+            w = 44 - i * 8;
+          ctx.beginPath();
+          ctx.moveTo(-w, y);
+          ctx.lineTo(0, y - 38);
+          ctx.lineTo(w, y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.beginPath();
+          ctx.moveTo(-w * 0.55, y - 16);
+          ctx.lineTo(0, y - 38);
+          ctx.lineTo(w * 0.55, y - 16);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#145a32';
+        }
+        ctx.restore();
+      }
+
+      const DOOR_W = 60,
+        DOOR_H = 125;
+      const doorX = (b) =>
+        b.x + (b.type !== 'house' ? (b.w - DOOR_W) / 2 : b.gar ? 24 : b.w / 2 - DOOR_W / 2);
+
+      function drawHouse(b) {
+        const by = groundY,
+          top = by - b.h;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#111';
+        if (b.chim) {
+          const chimX = b.x + b.w * 0.72;
+          // A tető magassága a kémény alsó sarkánál
+          const roofY = top - (b.rh * (b.x + b.w + 14 - (chimX + 22))) / (b.w / 2 + 14);
+          ctx.fillStyle = '#922b21';
+          ctx.fillRect(chimX, roofY - 34, 22, 40);
+          ctx.strokeRect(chimX, roofY - 34, 22, 40);
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(chimX - 2, roofY - 40, 26, 7);
+          ctx.strokeRect(chimX - 2, roofY - 40, 26, 7);
+        }
+        ctx.fillStyle = b.col;
+        ctx.fillRect(b.x, top, b.w, b.h);
+        ctx.strokeRect(b.x, top, b.w, b.h);
+        ctx.fillStyle = b.rf;
+        ctx.beginPath();
+        ctx.moveTo(b.x - 14, top);
+        ctx.lineTo(b.x + b.w * 0.5, top - b.rh);
+        ctx.lineTo(b.x + b.w + 14, top);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.moveTo(b.x - 10, top + 2);
+        ctx.lineTo(b.x + b.w * 0.5, top - b.rh + 4);
+        ctx.lineTo(b.x + b.w + 10, top + 2);
+        ctx.lineTo(b.x + b.w * 0.5, top - b.rh + 22);
+        ctx.closePath();
+        ctx.fill();
+        const dx = doorX(b);
+        ctx.fillStyle = b.door;
+        ctx.fillRect(dx, by - DOOR_H, DOOR_W, DOOR_H);
+        ctx.strokeRect(dx, by - DOOR_H, DOOR_W, DOOR_H);
+        ctx.fillStyle = '#f4d03f';
+        ctx.fillRect(dx + DOOR_W - 14, by - 62, 7, 7);
+        const windows = b.gar ? [b.x + 30, b.x + 118] : [b.x + b.w / 2 - 100, b.x + b.w / 2 + 56];
+        ctx.fillStyle = '#f9e79f';
+        windows.forEach((wx) => {
+          ctx.fillRect(wx, top + 40, 44, 46);
+          ctx.strokeRect(wx, top + 40, 44, 46);
+        });
+        if (b.gar) {
+          const gw = b.w * 0.38,
+            gh = 112,
+            gx = b.x + b.w - gw - 14;
+          ctx.fillStyle = '#ecf0f1';
+          ctx.fillRect(gx, by - gh, gw, gh);
+          ctx.strokeRect(gx, by - gh, gw, gh);
+          ctx.beginPath();
+          for (let y = by - gh + 22; y < by; y += 22) {
+            ctx.moveTo(gx, y);
+            ctx.lineTo(gx + gw, y);
+          }
+          ctx.stroke();
+        }
+      }
+
+      function drawSpecialBuilding(b) {
+        const by = groundY,
+          top = by - b.h;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#111';
+        ctx.fillStyle = b.col;
+        ctx.fillRect(b.x, top, b.w, b.h);
+        ctx.strokeRect(b.x, top, b.w, b.h);
+        ctx.fillStyle = b.rf;
+        ctx.fillRect(b.x - 10, top - 22, b.w + 20, 26);
+        ctx.strokeRect(b.x - 10, top - 22, b.w + 20, 26);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(b.x + 16, top + 12, b.w - 32, 34);
+        ctx.strokeRect(b.x + 16, top + 12, b.w - 32, 34);
+        ctx.fillStyle = b.lcol;
+        ctx.font = 'bold 16px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(b.lbl, b.x + b.w / 2, top + 35);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#d6eaf8';
+        const count = Math.floor((b.w - 28) / 62);
+        const firstX = b.x + (b.w - (count * 62 - 24)) / 2;
+        for (let i = 0; i < count; i++) {
+          ctx.fillRect(firstX + i * 62, top + 60, 38, 42);
+          ctx.strokeRect(firstX + i * 62, top + 60, 38, 42);
+        }
+        const dx = doorX(b);
+        ctx.fillStyle = '#34495e';
+        ctx.fillRect(dx, by - DOOR_H, DOOR_W, DOOR_H);
+        ctx.strokeRect(dx, by - DOOR_H, DOOR_W, DOOR_H);
+        if (b.type === 'hospital') {
+          ctx.fillStyle = '#e74c3c';
+          ctx.fillRect(b.x + b.w / 2 - 8, top + 132, 16, 40);
+          ctx.fillRect(b.x + b.w / 2 - 20, top + 144, 40, 16);
+        }
+      }
+
+      function drawBusStop(b) {
+        const x = b.x,
+          by = groundY,
+          w = b.w,
+          h = b.h;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#111';
+        const box = (color, bx, bTop, bw, bh) => {
+          ctx.fillStyle = color;
+          ctx.fillRect(bx, bTop, bw, bh);
+          ctx.strokeRect(bx, bTop, bw, bh);
+        };
+        box('rgba(214,234,248,0.6)', x + 14, by - h + 18, w - 28, h - 40); // üvegfal
+        box('#566573', x + 8, by - h + 18, 8, h - 18); // tartóoszlopok
+        box('#566573', x + w - 16, by - h + 18, 8, h - 18);
+        box('#8e5a2b', x + 22, by - 36, w - 44, 10); // pad
+        box('#5d3a1a', x + 32, by - 26, 8, 26);
+        box('#5d3a1a', x + w - 40, by - 26, 8, 26);
+        box('#2c3e50', x, by - h, w, 18); // tető
+        box('#7f8c8d', x + w + 19, by - h - 8, 6, h + 8); // táblaoszlop a tető mellett
+        box('#f1c40f', x + w + 2, by - h - 30, 40, 26);
+        ctx.fillStyle = '#111';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillText('BUS', x + w + 9, by - h - 12);
+      }
+
+      function drawProp(p) {
+        const x = p.x,
+          by = groundY;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#111';
+        if (p.type === 'person') {
+          drawFigure(p.who, x, by);
+          return;
+        }
+        if (p.type === 'lamp') {
+          ctx.fillStyle = '#2c3e50';
+          ctx.fillRect(x - 4, by - 165, 8, 165);
+          ctx.fillStyle = '#f9e79f';
+          ctx.beginPath();
+          ctx.arc(x, by - 171, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (p.type === 'hydrant') {
+          ctx.fillStyle = '#c0392b';
+          ctx.fillRect(x - 9, by - 28, 18, 28);
+          ctx.strokeRect(x - 9, by - 28, 18, 28);
+          ctx.beginPath();
+          ctx.arc(x, by - 28, 9, Math.PI, 0);
+          ctx.fill();
+          ctx.stroke();
+        } else if (p.type === 'fence') {
+          ctx.fillStyle = '#ecf0f1';
+          for (let i = 0; i < 4; i++) {
+            ctx.fillRect(x + i * 16, by - 36, 10, 36);
+            ctx.strokeRect(x + i * 16, by - 36, 10, 36);
+          }
+          ctx.fillRect(x - 4, by - 24, 68, 7);
+          ctx.fillRect(x - 4, by - 12, 68, 7);
+        } else {
+          ctx.fillStyle = '#fff';
+          ctx.beginPath();
+          ctx.ellipse(x, by - 6, 32, 13, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function drawBackground() {
+        const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+        sky.addColorStop(0, '#5dade2');
+        sky.addColorStop(1, '#d6eaf8');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, groundY);
+
+        mountains.forEach((m) => {
+          m.x -= currentWorldSpeed * 0.14;
+          if (m.x + m.w < -220) {
+            m.x = Math.max(...mountains.map((o) => o.x + o.w)) - 120;
+            m.h = H * 0.6 + Math.random() * (H * 0.18);
+          }
+          const ty = groundY - m.h;
+          ctx.fillStyle = '#5d6d7e';
+          ctx.beginPath();
+          ctx.moveTo(m.x, groundY);
+          ctx.lineTo(m.x + m.w * 0.5, ty);
+          ctx.lineTo(m.x + m.w, groundY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.beginPath();
+          ctx.moveTo(m.x + m.w * 0.34, groundY - m.h * 0.34);
+          ctx.lineTo(m.x + m.w * 0.5, ty);
+          ctx.lineTo(m.x + m.w * 0.66, groundY - m.h * 0.34);
+          ctx.lineTo(m.x + m.w * 0.57, groundY - m.h * 0.27);
+          ctx.lineTo(m.x + m.w * 0.5, groundY - m.h * 0.33);
+          ctx.lineTo(m.x + m.w * 0.43, groundY - m.h * 0.27);
+          ctx.closePath();
+          ctx.fill();
+        });
+
+        trees.forEach((t) => {
+          t.x -= currentWorldSpeed * 0.35;
+          if (t.x < -120) t.x = W + 90 + Math.random() * 140;
+          drawTree(t.x, t.s);
+        });
+
+        buildings.forEach((b) => {
+          b.x -= currentWorldSpeed;
+          if (b.type === 'house') drawHouse(b);
+          else if (b.type === 'busstop') drawBusStop(b);
+          else drawSpecialBuilding(b);
+
+          // Stan, Kyle és Kenny mindig együtt a buszmegállóban
+          if (b.type === 'busstop') {
+            TRIO.forEach((name, i) => drawFigure(name, b.x + 70 + i * 65, groundY));
+          } else if (b.cameo) {
+            drawFigure(b.cameo, doorX(b) + DOOR_W + 38, groundY);
+          }
+        });
+
+        if (buildings.length && buildings[0].x + buildings[0].w < -240) {
+          buildings.shift();
+          const last = buildings[buildings.length - 1];
+          const gap = nextGap();
+          const nb = getNextBuilding();
+          nb.x = last.x + last.w + gap;
+          buildings.push(nb);
+          addGapProp(last.x + last.w, gap);
+        }
+
+        props.forEach((p) => {
+          p.x -= currentWorldSpeed;
+          drawProp(p);
+        });
+        props = props.filter((p) => p.x > -200);
+
+        ctx.fillStyle = '#f8f9f9';
+        ctx.fillRect(0, groundY, W, H - groundY);
+        ctx.fillStyle = '#aeb6bf';
+        ctx.fillRect(0, groundY, W, 6);
+
+        snowflakes.forEach((s) => {
+          s.y += s.sy;
+          s.x -= currentWorldSpeed * 0.2 + Math.sin(frame * 0.02 + s.d) * 0.4;
+          if (s.y > groundY) {
+            s.y = -10;
+            s.x = Math.random() * W;
+          }
+          if (s.x < 0) s.x = W;
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      function spawnObstacle() {
+        const r = Math.random();
+        const highFly = Math.random() > 0.45;
+        if (r < 0.08)
+          obstacles.push({ t: 'mh', x: W + 40, y: groundY - 22, w: 68, h: 28, s: baseGameSpeed });
+        else if (r < 0.24)
+          obstacles.push({ t: 'sm', x: W + 40, y: groundY - 68, w: 42, h: 68, s: baseGameSpeed });
+        else if (r < 0.39)
+          obstacles.push({
+            t: 'barrel',
+            x: W + 40,
+            y: groundY - 60,
+            w: 40,
+            h: 60,
+            s: baseGameSpeed,
+          });
+        else if (r < 0.52)
+          obstacles.push({
+            t: 'hankey',
+            x: W + 40,
+            y: groundY - 48,
+            w: 28,
+            h: 48,
+            s: baseGameSpeed + 0.4,
+          });
+        else if (r < 0.64)
+          obstacles.push({
+            t: 'skate',
+            x: W + 40,
+            y: groundY - 28,
+            w: 56,
+            h: 28,
+            s: baseGameSpeed + 1.0,
+          });
+        else if (r < 0.76)
+          obstacles.push({
+            t: 'sb',
+            x: W + 40,
+            y: highFly ? groundY - 126 : groundY - 34,
+            w: 28,
+            h: 28,
+            s: baseGameSpeed + 1.4,
+          });
+        else if (r < 0.88)
+          obstacles.push({
+            t: 'star',
+            x: W + 40,
+            y: highFly ? groundY - 130 : groundY - 36,
+            w: 32,
+            h: 32,
+            s: baseGameSpeed + 1.6,
+          });
+        else
+          obstacles.push({
+            t: 'ufo',
+            x: W + 40,
+            y: highFly ? groundY - 136 : groundY - 38,
+            w: 84,
+            h: 36,
+            s: baseGameSpeed + 1.5,
+          });
+      }
+
+      function updateObstacles() {
+        if (++obsTimer > 190 + Math.random() * 120) {
+          spawnObstacle();
+          obsTimer = 0;
+        }
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const o = obstacles[i];
+          if (!(cartman.isDucking && (o.t === 'mh' || o.t === 'sm' || o.t === 'barrel')))
+            o.x -= o.s;
+          ctx.lineWidth = 2;
+
+          if (o.t === 'mh') {
+            ctx.fillStyle = '#1c2833';
+            ctx.beginPath();
+            ctx.ellipse(o.x + o.w / 2, groundY, o.w / 2, 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#e74c3c';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.fillStyle = '#7f8c8d';
+            ctx.beginPath();
+            ctx.ellipse(o.x + o.w + 14, groundY - 2, 20, 7, -0.25, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (o.t === 'sm') {
+            ctx.fillStyle = '#fff';
+            ctx.strokeStyle = '#333';
+            ctx.beginPath();
+            ctx.arc(o.x + 21, o.y + 48, 20, 0, Math.PI * 2);
+            ctx.arc(o.x + 21, o.y + 24, 14, 0, Math.PI * 2);
+            ctx.arc(o.x + 21, o.y + 7, 9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#e67e22';
+            ctx.beginPath();
+            ctx.moveTo(o.x + 15, o.y + 7);
+            ctx.lineTo(o.x + 2, o.y + 9);
+            ctx.lineTo(o.x + 15, o.y + 11);
+            ctx.fill();
+          } else if (o.t === 'barrel') {
+            ctx.fillStyle = '#5d6d7e';
+            ctx.strokeStyle = '#111';
+            ctx.fillRect(o.x + 3, o.y + 14, 34, 46);
+            ctx.strokeRect(o.x + 3, o.y + 14, 34, 46);
+            ctx.fillStyle = '#e67e22';
+            ctx.beginPath();
+            ctx.moveTo(o.x + 7, o.y + 14);
+            ctx.lineTo(o.x + 14, o.y);
+            ctx.lineTo(o.x + 21, o.y + 12);
+            ctx.lineTo(o.x + 28, o.y + 2);
+            ctx.lineTo(o.x + 33, o.y + 14);
+            ctx.fill();
+          } else if (o.t === 'hankey') {
+            ctx.fillStyle = '#6e2c00';
+            ctx.strokeStyle = '#111';
+            ctx.beginPath();
+            ctx.roundRect(o.x + 5, o.y + 12, 18, 36, 9);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(o.x + 11, o.y + 22, 3, 0, Math.PI * 2);
+            ctx.arc(o.x + 17, o.y + 22, 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#d92626';
+            ctx.beginPath();
+            ctx.moveTo(o.x + 5, o.y + 14);
+            ctx.lineTo(o.x + 14, o.y);
+            ctx.lineTo(o.x + 23, o.y + 14);
+            ctx.fill();
+          } else if (o.t === 'skate') {
+            ctx.fillStyle = '#d92626';
+            ctx.strokeStyle = '#111';
+            ctx.fillRect(o.x + 4, o.y + 12, 48, 7);
+            ctx.strokeRect(o.x + 4, o.y + 12, 48, 7);
+            ctx.fillStyle = '#f1c40f';
+            ctx.beginPath();
+            ctx.arc(o.x + 14, o.y + 23, 5, 0, Math.PI * 2);
+            ctx.arc(o.x + 42, o.y + 23, 5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else if (o.t === 'sb') {
+            ctx.fillStyle = '#ebf5fb';
+            ctx.strokeStyle = '#2980b9';
+            ctx.beginPath();
+            ctx.arc(o.x + 14, o.y + 14, 14, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else if (o.t === 'star') {
+            ctx.save();
+            ctx.translate(o.x + 16, o.y + 16);
+            ctx.rotate(frame * 0.25);
+            ctx.fillStyle = '#bdc3c7';
+            ctx.strokeStyle = '#111';
+            ctx.beginPath();
+            for (let k = 0; k < 4; k++) {
+              ctx.rotate(Math.PI / 2);
+              ctx.moveTo(0, -16);
+              ctx.lineTo(4, -4);
+              ctx.lineTo(16, 0);
+              ctx.lineTo(4, 4);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          } else if (o.t === 'ufo') {
+            ctx.fillStyle = '#95a5a6';
+            ctx.strokeStyle = '#111';
+            ctx.beginPath();
+            ctx.ellipse(o.x + 42, o.y + 24, 42, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#58d68d';
+            ctx.beginPath();
+            ctx.arc(o.x + 42, o.y + 17, 19, Math.PI, 0);
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          const pad = 5;
+          if (
+            cartman.x + pad < o.x + o.w - pad &&
+            cartman.x + cartman.w - pad > o.x + pad &&
+            cartman.y + pad < o.y + o.h - pad &&
+            cartman.y + cartman.h - pad > o.y + pad
+          ) {
+            if (o.t === 'mh') {
+              cartman.x = 180;
+              cartman.y = groundY - cartman.normalH;
+              cartman.vy = 0;
+              cartman.isGrounded = true;
+              cartman.isDucking = false;
+              cartman.h = cartman.normalH;
+              obstacles = [];
+              resetFlash = 35;
+              return;
+            } else {
+              hitFlash = 15;
+              obstacles.splice(i, 1);
+              continue;
+            }
+          }
+          if (o.x + o.w < -80) obstacles.splice(i, 1);
+        }
+      }
+
+      function gameLoop() {
+        if (!cartman.isDucking) frame++;
+        ctx.clearRect(0, 0, W, H);
+        drawBackground();
+        cartman.update();
+        cartman.draw();
+        updateObstacles();
+        if (hitFlash > 0) {
+          ctx.fillStyle = `rgba(231, 76, 60, ${hitFlash * 0.025})`;
+          ctx.fillRect(0, 0, W, H);
+          hitFlash--;
+        }
+        if (resetFlash > 0) {
+          ctx.fillStyle = `rgba(255, 255, 255, ${resetFlash * 0.028})`;
+          ctx.fillRect(0, 0, W, H);
+          resetFlash--;
+        }
+        requestAnimationFrame(gameLoop);
+      }
+
+      gameLoop();
+    </script>
+  </body>
 </html>
