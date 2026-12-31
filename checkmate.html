@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>CHECKMATE</title>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#8ec5ee;font-family:'Pixelify Sans',monospace;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{display:block;touch-action:none}
+#top{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:14px;padding:6px 14px;background:rgba(20,22,26,.45);color:#fff;border-radius:6px;font-size:18px;white-space:nowrap;pointer-events:none}
+#status:not(:empty){color:#ffd77a}
+#pad{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(5,56px);grid-template-rows:56px 56px;gap:6px}
+button{font:26px 'Pixelify Sans',monospace;color:#fff;background:rgba(80,82,86,.45);border:2px solid rgba(255,255,255,.35);border-radius:10px;touch-action:none;cursor:pointer;padding:0}
+button.on{background:rgba(200,200,205,.65)}
+.round{border-radius:50%;grid-row:2}
+</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","chess.js":"https://esm.sh/chess.js@1.0.0"}}</script>
+</head>
+<body>
+<div id="top"><span id="move">Loading…</span><span id="status"></span></div>
+<div id="pad">
+  <button data-k="f" style="grid-area:1/2" aria-label="Walk forward">↑</button>
+  <button data-k="l" style="grid-area:2/1" aria-label="Walk left">←</button>
+  <button data-k="b" style="grid-area:2/2" aria-label="Walk back">↓</button>
+  <button data-k="r" style="grid-area:2/3" aria-label="Walk right">→</button>
+  <button class="round" id="level" style="grid-column:4" aria-label="Level view">⌖</button>
+  <button class="round" id="over" style="grid-column:5" aria-label="Overview">X</button>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {Chess} from 'chess.js';
+
+const PR = .45, WALL = 34.6, EYE = 1.8;
+const $ = id => document.getElementById(id);
+const rnd = (a,b) => a + Math.random()*(b-a);
+const V = (x,y,z) => new THREE.Vector3(x,y,z);
+
+/* ---------- renderer, scene, light ---------- */
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#8ec5ee');
+scene.fog = new THREE.Fog('#a9d3f1',130,430);
+const camera = new THREE.PerspectiveCamera(75,1,.1,800);
+camera.rotation.order = 'YXZ';
+scene.add(new THREE.HemisphereLight('#dcecff','#6a6258',1.5));
+const sun = new THREE.DirectionalLight('#fff1d6',2.2);
+sun.position.set(45,80,30);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-55,right:55,top:55,bottom:-55,near:10,far:200});
+sun.shadow.bias = -.0005;
+sun.shadow.normalBias = .05;
+scene.add(sun);
+
+/* ---------- procedural voxel textures ---------- */
+function canvasTex(draw){
+  const c = document.createElement('canvas'); c.width = c.height = 16;
+  draw(c.getContext('2d'));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  return t;
+}
+const noise = (base,amt) => canvasTex(g => {
+  for(let x=0;x<16;x++) for(let y=0;y<16;y++){
+    g.fillStyle = base; g.fillRect(x,y,1,1);
+    g.fillStyle = Math.random()<.5 ? `rgba(0,0,0,${rnd(0,amt)})` : `rgba(255,255,255,${rnd(0,amt)})`;
+    g.fillRect(x,y,1,1);
+  }
+});
+const matte = o => new THREE.MeshStandardMaterial({roughness:.88,metalness:.04,...o});
+const box = new THREE.BoxGeometry(1,1,1);
+function mesh(geo,mat,x=0,y=0,z=0,parent=scene){
+  const m = new THREE.Mesh(geo,mat);
+  m.position.set(x,y,z); m.castShadow = m.receiveShadow = true;
+  parent.add(m); return m;
+}
+
+/* ---------- board ---------- */
+const squares = [matte({map:noise('#c5b189',.12)}), matte({map:noise('#6e533c',.14)})];
+for(let f=0;f<8;f++) for(let r=0;r<8;r++)
+  mesh(box,squares[(f+r+1)%2],(f-3.5)*8,-.5,(3.5-r)*8).scale.set(8,1,8);
+
+/* ---------- stone rim and floating rock ---------- */
+const stoneTex = noise('#ffffff',.3);
+function blocks(list,sx,sy,sz){
+  const im = new THREE.InstancedMesh(box,matte({map:stoneTex}),list.length);
+  const m = new THREE.Matrix4(), c = new THREE.Color();
+  list.forEach(([x,y,z,col],i) => {
+    m.makeScale(sx,sy,sz).setPosition(x,y,z); im.setMatrixAt(i,m);
+    im.setColorAt(i,c.set(col).multiplyScalar(rnd(.8,1.15)));
+  });
+  im.receiveShadow = true; scene.add(im);
+}
+const rim = [];
+for(let x=-35.5;x<36;x++) for(let z=-35.5;z<36;z++){
+  const e = Math.max(Math.abs(x),Math.abs(z));
+  if(e<32) continue;
+  if(e<35) rim.push([x,-.5,z, e<33?'#55565d':'#44454c']);
+  rim.push([x,-1.5,z,'#393a41']);
+}
+blocks(rim,1,1,1);
+const rock = [];
+for(let i=0;i<15;i++){
+  const half = 36-i*2.4, n = Math.max(1,Math.round(half/2)), s = half*2/n;
+  for(let a=0;a<n;a++) for(let b=0;b<n;b++){
+    const ring = Math.min(a,b,n-1-a,n-1-b);
+    if(ring>1 && i<14) continue;
+    const col = ['#8b8d8f','#777a7c','#9a9a96','#66686c'][Math.random()*4|0];
+    rock.push([-half+(a+.5)*s, -3.5-i*3-(i?rnd(0,1.6):0), -half+(b+.5)*s, col]);
+  }
+}
+blocks(rock,4.3,3.2,4.3);
+
+/* ---------- waterfalls and clouds ---------- */
+const water = canvasTex(g => {
+  g.fillStyle = '#3f8fd6'; g.fillRect(0,0,16,16);
+  for(let i=0;i<40;i++){
+    g.fillStyle = Math.random()<.5 ? '#8cc8f2' : '#e8f6ff';
+    g.fillRect(Math.random()*16|0,Math.random()*16|0,1,2+Math.random()*3|0);
+  }
+});
+water.wrapS = water.wrapT = THREE.RepeatWrapping;
+water.repeat.set(1,14);
+const waterMat = new THREE.MeshBasicMaterial({map:water,transparent:true,opacity:.82,side:THREE.DoubleSide});
+for(const [side,off] of [[0,-14],[1,10],[2,18],[3,-8]]){
+  const g = new THREE.Group(); g.rotation.y = side*Math.PI/2; scene.add(g);
+  const w = new THREE.Mesh(new THREE.PlaneGeometry(5,75),waterMat);
+  w.position.set(off,-39,36.5); g.add(w);
+  const lip = new THREE.Mesh(box,waterMat); lip.position.set(off,-1.9,36); lip.scale.set(5,.3,1.2); g.add(lip);
+}
+const cloudMat = new THREE.MeshLambertMaterial({color:'#ffffff',emissive:'#667788'});
+const clouds = [];
+for(let i=0;i<34;i++){
+  const g = new THREE.Group(), a = rnd(0,6.283), d = rnd(80,300);
+  g.position.set(Math.cos(a)*d,rnd(-90,10),Math.sin(a)*d);
+  for(let j=0;j<5;j++){
+    const m = new THREE.Mesh(box,cloudMat);
+    m.position.set(rnd(-10,10),rnd(-1,1),rnd(-6,6)); m.scale.set(rnd(8,18),rnd(3,5),rnd(7,13)); g.add(m);
+  }
+  scene.add(g); clouds.push(g);
+}
+
+/* ---------- Staunton pieces ---------- */
+const pieceMats = {w:matte({color:'#efeae1',flatShading:true}), b:matte({color:'#232529',flatShading:true})};
+const accents = {w:matte({color:'#8d877c'}), b:matte({color:'#08090a'})};
+const SPEC = {
+  p:[1.9,6.5,[[.9,1.8],[.6,3.8],[1.35,4],[1.35,4.3],[.7,4.5],[1.05,4.9],[1.18,5.4],[.95,6],[.5,6.35],[0,6.45]]],
+  r:[2.35,7.4,[[1.6,1.8],[1.35,5],[1.85,5.4],[1.85,6.4],[0,6.4]]],
+  n:[2.35,8.4,[[1.7,1.7],[1.7,2.1],[0,2.2]]],
+  b:[2.35,10,[[1.35,2],[.75,5.6],[1.55,5.9],[1.55,6.2],[.8,6.5],[1.2,7.1],[1.38,7.8],[1.05,8.6],[.4,9.3],[.2,9.4],[.4,9.7],[.22,10],[0,10.05]]],
+  q:[2.7,12,[[1.6,2],[.85,7.5],[1.85,7.9],[1.85,8.3],[1,8.7],[1.65,10.7],[1.35,10.8],[.8,11.1],[0,11.4]]],
+  k:[2.85,14,[[1.7,2],[.95,8],[1.95,8.4],[1.95,8.8],[1.1,9.2],[1.6,11],[1.7,11.3],[.7,11.8],[0,12]]]
+};
+const protos = {};
+for(const [t,[R,,top]] of Object.entries(SPEC)){
+  const g = protos[t] = new THREE.Group();
+  const pts = [[0,0],[R,0],[R,.55],[R*.88,.8],[R*.93,1.1],[R*.74,1.45],...top].map(p=>new THREE.Vector2(...p));
+  mesh(new THREE.LatheGeometry(pts,40),null,0,0,0,g);
+  const b = (w,h,d,x,y,z,rx=0,ry=0,acc=false) => {
+    const m = mesh(box,null,x,y,z,g); m.scale.set(w,h,d); m.rotation.set(rx,ry,0); m.userData.acc = acc;
+  };
+  if(t==='r') for(let i=0;i<6;i++){ const a=i*Math.PI/3; b(1.05,1,.6,Math.sin(a)*1.5,6.9,Math.cos(a)*1.5,0,a); }
+  if(t==='b') b(.22,2.1,2.9,0,8.1,0,.7,0,true);
+  if(t==='q'){
+    for(let i=0;i<10;i++){ const a=i*Math.PI/5; mesh(new THREE.ConeGeometry(.34,1.2,8),null,Math.sin(a)*1.45,11.2,Math.cos(a)*1.45,g); }
+    mesh(new THREE.SphereGeometry(.55,24,16),null,0,11.8,0,g);
+  }
+  if(t==='k'){ b(.55,2.2,.55,0,12.95,0); b(1.7,.55,.55,0,13.15,0); }
+  if(t==='n'){ // faceted horse head, facing -z
+    b(2.2,1.8,2.3,0,2.9,0,-.15); b(1.7,3,1.8,0,4.5,.25,-.28); b(1.6,1.7,2.4,0,6.4,-.35,.2);
+    b(1.25,1.15,1.6,0,5.85,-1.8,.38); b(1,.45,1.5,0,5.05,-1.25,.15);
+    for(const s of [-1,1]){
+      mesh(new THREE.ConeGeometry(.38,1.2,4),null,s*.52,7.65,.25,g);
+      b(.12,.34,.42,s*.83,6.65,-.65,.2,0,true); b(.12,.22,.22,s*.64,5.95,-2.35,.38,0,true);
+    }
+    for(let i=0;i<6;i++) b(.6,.85,.85,0,7.25-i*.8,.6+i*.16+(i%2)*.14,-.3);
+  }
+}
+function setType(p,type){
+  p.type = type; p.r = SPEC[type][0];
+  p.g.clear();
+  const c = protos[type].clone();
+  c.traverse(m => { if(m.isMesh) m.material = (m.userData.acc?accents:pieceMats)[p.color]; });
+  p.g.add(c);
+}
+const at = (sq,y=0) => V((sq.charCodeAt(0)-100.5)*8, y, (4.5-sq[1])*8);
+const game = new Chess();
+const pieces = [];
+let onSq = {};
+game.board().flat().filter(Boolean).forEach(c => {
+  const p = {g:new THREE.Group(), color:c.color, home:c.square, orig:c.type, captured:false, tw:null};
+  setType(p,c.type);
+  p.g.position.copy(at(c.square));
+  p.g.rotation.y = c.color==='b' ? Math.PI : 0;
+  scene.add(p.g); pieces.push(p); onSq[c.square] = p;
+});
+function slide(p,points,dur,done){
+  const pts = [p.g.position.clone(),...points];
+  const lens = pts.slice(1).map((q,i)=>q.distanceTo(pts[i]));
+  p.tw = {pts,lens,total:lens.reduce((a,b)=>a+b,0),t:0,dur,done};
+}
+function updateTweens(dt){
+  for(const p of pieces){
+    const w = p.tw; if(!w) continue;
+    w.t = Math.min(1,w.t+dt/w.dur);
+    let d = (w.t<.5 ? 4*w.t**3 : 1-(-2*w.t+2)**3/2)*w.total, i = 0;
+    while(i<w.lens.length-1 && d>w.lens[i]) d -= w.lens[i++];
+    p.g.position.lerpVectors(w.pts[i],w.pts[i+1],w.lens[i] ? Math.min(1,d/w.lens[i]) : 1);
+    if(w.t===1){ p.tw = null; w.done?.(); }
+  }
+}
+
+/* ---------- move highlights ---------- */
+function frame(color){
+  const g = new THREE.Group(), m = matte({color});
+  for(const [x,z,w,d] of [[0,-3.75,8,.5],[0,3.75,8,.5],[-3.75,0,.5,7],[3.75,0,.5,7]]){
+    const s = mesh(box,m,x,0,z,g); s.scale.set(w,.08,d); s.castShadow = false;
+  }
+  g.visible = false; scene.add(g); return g;
+}
+const fromMark = frame('#c99b3f'), toMark = frame('#e8c35a');
+const checkMark = mesh(new THREE.PlaneGeometry(8,8),matte({color:'#d9382e',transparent:true,opacity:.45}));
+checkMark.rotation.x = -Math.PI/2; checkMark.visible = false; checkMark.castShadow = false;
+
+/* ---------- AI: depth-2 minimax with piece-square tables ---------- */
+const VAL = {p:100,n:320,b:330,r:500,q:900,k:0};
+const PST = {};
+for(const t in VAL) PST[t] = Array.from({length:64},(_,i) => {
+  const f = i%8, r = 7-(i/8|0), c = 3.5-Math.max(Math.abs(f-3.5),Math.abs(r-3.5));
+  if(t==='p') return (r-1)*8 + (f>1&&f<6 ? c*10 : 0);
+  if(t==='n') return c*18-30;
+  if(t==='b') return c*10-10 - (r===0?10:0);
+  if(t==='r') return r===6 ? 25 : (f===3||f===4 ? 8 : 0);
+  if(t==='q') return c*5;
+  return (r===0?20:-r*10) + (f<3||f>5 ? 20 : -10);
+});
+function evaluate(ch){ // positive favours White
+  let s = 0;
+  ch.board().forEach((row,y) => row.forEach((c,x) => {
+    if(c) s += c.color==='w' ? VAL[c.type]+PST[c.type][y*8+x] : -(VAL[c.type]+PST[c.type][(7-y)*8+x]);
+  }));
+  return s;
+}
+const nextFrame = () => new Promise(requestAnimationFrame);
+async function chooseMove(){
+  const ch = new Chess(game.fen()), me = ch.turn()==='w' ? 1 : -1;
+  const opening = game.history().length<8, keep = opening ? 5 : 3, scored = [];
+  for(const san of ch.moves().sort(()=>Math.random()-.5)){
+    const m = ch.move(san);
+    const floor = scored.length>=keep ? scored[keep-1].s : -Infinity;
+    let worst;
+    if(ch.isCheckmate()) worst = 1e5;
+    else if(ch.isStalemate() || ch.isInsufficientMaterial()) worst = 0;
+    else {
+      worst = Infinity;
+      for(const reply of ch.moves()){
+        ch.move(reply);
+        worst = Math.min(worst, ch.isCheckmate() ? -1e5 : me*evaluate(ch));
+        ch.undo();
+        if(worst<=floor) break;
+      }
+    }
+    ch.undo();
+    scored.push({m,s:worst}); scored.sort((a,b)=>b.s-a.s);
+    await nextFrame(); // spread the search over frames to avoid stutter
+  }
+  if(scored[0].s>=1e5) return scored[0].m;
+  return scored[Math.random()*Math.min(keep,scored.length)|0].m;
+}
+
+/* ---------- match flow ---------- */
+let phase = 'play', timer = 2, thinking = false;
+function capture(sq){
+  const p = onSq[sq]; delete onSq[sq];
+  p.captured = true;
+  slide(p,[p.g.position.clone().setY(-16)],1.8,()=>p.g.visible=false);
+}
+function relocate(from,to,promo){
+  const p = onSq[from]; delete onSq[from]; onSq[to] = p;
+  const a = at(from), b = at(to), d = b.clone().sub(a);
+  let path = [b];
+  if(p.type==='n'){ // travel along the lanes between squares
+    const sx = Math.sign(d.x)*4, sz = Math.sign(d.z)*4;
+    const m = V(a.x+sx,0,a.z+sz);
+    path = [m, Math.abs(d.z)>Math.abs(d.x) ? V(m.x,0,b.z-sz) : V(b.x-sx,0,m.z), b];
+  }
+  slide(p,path,1.9,()=>{ if(promo) setType(p,promo); });
+}
+function play(mv){
+  const num = game.moveNumber(), white = game.turn()==='w';
+  const m = game.move({from:mv.from,to:mv.to,promotion:mv.promotion});
+  if(m.captured) capture(m.flags.includes('e') ? m.to[0]+m.from[1] : m.to);
+  relocate(m.from,m.to,m.promotion);
+  const rank = m.from[1];
+  if(m.flags.includes('k')) relocate('h'+rank,'f'+rank);
+  if(m.flags.includes('q')) relocate('a'+rank,'d'+rank);
+  fromMark.position.copy(at(m.from,.05)); toMark.position.copy(at(m.to,.06));
+  fromMark.visible = toMark.visible = true;
+  checkMark.visible = game.isCheck();
+  if(game.isCheck()){
+    const k = game.board().flat().find(c=>c && c.type==='k' && c.color===game.turn());
+    checkMark.position.copy(at(k.square,.02));
+  }
+  $('move').textContent = `${num}${white?'.':'...'} ${m.san}`;
+  let status = game.isCheck() ? 'Check' : '';
+  const draw = game.isStalemate() ? 'stalemate' : game.isThreefoldRepetition() ? 'threefold repetition'
+    : game.isInsufficientMaterial() ? 'insufficient material' : game.isDraw() ? '50-move rule' : '';
+  if(game.isCheckmate()) status = `Checkmate, ${white?'White':'Black'} wins`;
+  else if(draw) status = `Draw: ${draw}`;
+  if(game.isCheckmate() || draw){ phase = 'over'; timer = 5; }
+  $('status').textContent = status;
+}
+function updateMatch(dt){
+  timer -= dt;
+  if(timer>0) return;
+  if(phase==='play' && !thinking){
+    thinking = true;
+    const start = performance.now();
+    chooseMove().then(m => { thinking = false; play(m); timer = Math.max(2,rnd(3,4)-(performance.now()-start)/1000); });
+  } else if(phase==='over'){
+    phase = 'rise'; timer = 2.6;
+    $('status').textContent = 'Resetting Board';
+    fromMark.visible = toMark.visible = checkMark.visible = false;
+    for(const p of pieces) if(p.captured){
+      p.g.visible = true;
+      slide(p,[p.g.position.clone().setY(0)],2.4);
+    }
+  } else if(phase==='rise'){
+    phase = 'glide'; timer = 6.5; onSq = {};
+    for(const p of pieces){
+      p.captured = false; setType(p,p.orig); onSq[p.home] = p;
+      slide(p,[at(p.home)],5.5);
+    }
+  } else if(phase==='glide'){
+    game.reset(); phase = 'play'; timer = 2;
+    $('move').textContent = 'New game'; $('status').textContent = '';
+  }
+}
+
+/* ---------- player and collision ---------- */
+const pos = V(4,EYE,33.5);
+let yaw = 0, pitch = 0, levelling = false, overview = false, blend = 0;
+const avatar = new THREE.Group(); // layer 1: never drawn by the mirror camera
+for(const [c,y,w,h,d] of [['#3b4a7a',.4,.5,.8,.3],['#2f9c9a',1.15,.7,.7,.35],['#c99373',1.72,.45,.45,.45]]){
+  const m = new THREE.Mesh(box,matte({color:c})); m.position.y = y; m.scale.set(w,h,d); m.layers.set(1); avatar.add(m);
+}
+scene.add(avatar);
+const solids = () => pieces.filter(p => p.g.visible && p.g.position.y > -SPEC[p.type][1]);
+const free = (x,z,list) => Math.abs(x)<=WALL && Math.abs(z)<=WALL &&
+  list.every(p => Math.hypot(x-p.g.position.x,z-p.g.position.z) >= p.r+PR-.01);
+function collide(){
+  const list = solids();
+  for(let n=0;n<4;n++) for(const p of list){
+    let dx = pos.x-p.g.position.x, dz = pos.z-p.g.position.z;
+    const d = Math.hypot(dx,dz), min = p.r+PR;
+    if(d<min){
+      if(d<1e-4){ dx = 0; dz = 1; }
+      const l = d<1e-4 ? 1 : d;
+      pos.x = p.g.position.x+dx/l*min; pos.z = p.g.position.z+dz/l*min;
+    }
+  }
+  pos.x = THREE.MathUtils.clamp(pos.x,-WALL,WALL); pos.z = THREE.MathUtils.clamp(pos.z,-WALL,WALL);
+  if(free(pos.x,pos.z,list)) return;
+  // squeezed between pieces: jump to the nearest open spot
+  for(let r=.3;r<16;r+=.3) for(let a=0;a<6.28;a+=.26){
+    const x = pos.x+Math.cos(a)*r, z = pos.z+Math.sin(a)*r;
+    if(free(x,z,list)){ pos.x = x; pos.z = z; return; }
+  }
+}
+
+/* ---------- input ---------- */
+const held = {}, keys = {KeyW:'f',ArrowUp:'f',KeyS:'b',ArrowDown:'b',KeyA:'l',ArrowLeft:'l',KeyD:'r',ArrowRight:'r'};
+const pad = {};
+const toggle = () => { overview = !overview; if(overview) document.exitPointerLock?.(); };
+addEventListener('keydown',e => {
+  if(keys[e.code]){ held[e.code] = true; e.preventDefault(); }
+  if(e.code==='KeyX' && !e.repeat) toggle();
+});
+addEventListener('keyup',e => delete held[e.code]);
+addEventListener('blur',() => { for(const k in held) delete held[k]; for(const k in pad) delete pad[k]; });
+for(const b of document.querySelectorAll('[data-k]')){
+  b.addEventListener('pointerdown',e => { e.preventDefault(); b.setPointerCapture(e.pointerId); pad[b.dataset.k] = true; b.classList.add('on'); });
+  for(const ev of ['pointerup','pointercancel','lostpointercapture'])
+    b.addEventListener(ev,() => { delete pad[b.dataset.k]; b.classList.remove('on'); });
+}
+$('level').onclick = () => levelling = true;
+$('over').onclick = toggle;
+addEventListener('contextmenu',e => e.preventDefault());
+function look(dx,dy,s){
+  if(overview || blend>0) return;
+  levelling = false;
+  yaw -= dx*s;
+  pitch = THREE.MathUtils.clamp(pitch-dy*s,-1.5,1.5);
+}
+const cv = renderer.domElement;
+let drag = null;
+cv.addEventListener('pointerdown',e => {
+  if(drag && e.pointerType==='touch') return;
+  drag = {id:e.pointerId,x:e.clientX,y:e.clientY};
+  cv.setPointerCapture(e.pointerId);
+  if(e.pointerType==='mouse' && !overview){
+    try{ cv.requestPointerLock()?.catch?.(()=>{}); }catch{}
+  }
+});
+cv.addEventListener('pointermove',e => {
+  if(document.pointerLockElement || !drag || e.pointerId!==drag.id) return;
+  look(e.clientX-drag.x,e.clientY-drag.y,.005);
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])
+  cv.addEventListener(ev,e => { if(drag?.id===e.pointerId) drag = null; });
+document.addEventListener('mousemove',e => { if(document.pointerLockElement) look(e.movementX,e.movementY,.0022); });
+
+/* ---------- overhead sky-mirror ---------- */
+const target = new THREE.WebGLRenderTarget(1536,1536,{type:THREE.HalfFloatType,samples:4});
+const mirrorCam = new THREE.OrthographicCamera(-35.5,35.5,35.5,-35.5,1,130);
+mirrorCam.position.set(0,100,0); mirrorCam.up.set(0,0,-1); mirrorCam.lookAt(0,0,0);
+const mirrorGeo = new THREE.PlaneGeometry(110,110).rotateX(Math.PI/2); // faces down
+const uv = mirrorGeo.attributes.uv;
+for(let i=0;i<uv.count;i++) uv.setY(i,1-uv.getY(i)); // true mirror: same world x/z
+const mirror = new THREE.Mesh(mirrorGeo,new THREE.MeshBasicMaterial({map:target.texture,fog:false}));
+mirror.position.y = 140; scene.add(mirror);
+
+/* ---------- main loop ---------- */
+function resize(){
+  renderer.setSize(innerWidth,innerHeight);
+  camera.aspect = innerWidth/innerHeight;
+}
+addEventListener('resize',resize); resize();
+const walkQ = new THREE.Quaternion(), topQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI/2,0,0,'YXZ'));
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(),.05);
+  updateMatch(dt); updateTweens(dt);
+  if(!overview && blend===0){
+    const on = k => pad[k] || Object.keys(held).some(c=>keys[c]===k);
+    let fw = !!on('f') - !!on('b'), st = !!on('r') - !!on('l');
+    const len = Math.hypot(fw,st);
+    if(len){
+      const s = 8*dt/len;
+      pos.x += (-Math.sin(yaw)*fw + Math.cos(yaw)*st)*s;
+      pos.z += (-Math.cos(yaw)*fw - Math.sin(yaw)*st)*s;
+    }
+  }
+  collide();
+  if(levelling){ pitch *= Math.exp(-8*dt); if(Math.abs(pitch)<.002){ pitch = 0; levelling = false; } }
+  blend = THREE.MathUtils.clamp(blend+(overview?dt:-dt)/1.4,0,1);
+  const k = blend*blend*(3-2*blend);
+  camera.position.lerpVectors(pos,V(0,68,0),k);
+  walkQ.setFromEuler(new THREE.Euler(pitch,yaw,0,'YXZ'));
+  camera.quaternion.slerpQuaternions(walkQ,topQ,k);
+  const topFov = THREE.MathUtils.radToDeg(2*Math.atan(36/68/Math.min(1,camera.aspect*.95)));
+  camera.fov = THREE.MathUtils.lerp(75,topFov,k);
+  camera.updateProjectionMatrix();
+  avatar.position.set(pos.x,0,pos.z); avatar.rotation.y = yaw;
+  k>.25 ? camera.layers.enable(1) : camera.layers.disable(1);
+  water.offset.y = (water.offset.y+dt*1.3)%1;
+  for(const c of clouds){ c.position.x += dt*1.2; if(c.position.x>320) c.position.x = -320; }
+
+  renderer.shadowMap.needsUpdate = true;
+  mirror.visible = false;
+  if(!overview && blend===0){
+    renderer.setRenderTarget(target);
+    renderer.render(scene,mirrorCam);
+    renderer.setRenderTarget(null);
+    mirror.visible = true;
+  }
+  renderer.render(scene,camera);
+});
+</script>
+</body>
+</html>
