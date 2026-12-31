@@ -2420,11 +2420,12 @@
         depthWrite: false,
       });
       const matG = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true }); // önfénylő
-      // a Márványromok saját anyagpéldányai: a fényüket nem színezheti át egy másik táj külön világítása
-      const marbleO = matO.clone(),
-        marbleC = matC.clone(),
-        marbleW = matW.clone(),
-        marbleG = matG.clone();
+      // a Márványromok, a Dzsungel-romok és a lebegő világok saját anyagpéldányai: mindig a rendes nappal–éjszaka szerint
+      // világítanak, a fényüket nem írhatja felül egy másik táj (Kristálypark, Planetárium) külön világítása
+      const naturalO = matO.clone(),
+        naturalC = matC.clone(),
+        naturalW = matW.clone(),
+        naturalG = matG.clone();
       // ---------- terep ----------
       // Tavak: szabálytalan alakú, lapos aljú gödrök, körülöttük teljesen lapos part (a talajjal egy szintben
       // álló víz).
@@ -2435,16 +2436,53 @@
       };
       // Egy oszlop épületei: put(magasság a talaj fölött, blokk). Visszaadja a talaj burkolatát (vagy 0).
       // h: a talaj blokkindexe; prop: mozgó díszek bejegyzése (csak chunk építésekor).
+      // Dzsungel-átmenet: oszloponként eldől, dzsungel-e. A határon fele-fele arány, attól 15 blokkra
+      // mindkét irányban már tiszta a két világ.
+      function jungly(x, z) {
+        const t = themeAt(x, z);
+        if (isSky(t) || t === PLANETARIUM) return false;
+        const inside = t === JUNGLE,
+          k = ss(
+            0,
+            15,
+            flatDist(x, z, (o) => (o === JUNGLE) !== inside),
+          );
+        return hash(x, z, 1905) < 0.5 + (inside ? 0.5 : -0.5) * k;
+      }
       function structure(x, z, put, h, prop) {
-        const paving = LANDS[themeAt(x, z)](x, z, put, h, prop),
-          [d, n] = edge(x, z);
-        if (paving === WATER || d >= 18 || isSky(themeAt(x, z)) || themeAt(x, z) === PLANETARIUM)
-          return paving;
         const t = themeAt(x, z),
-          q = hash(x, z, 1901);
+          [d, n] = edge(x, z),
+          q = hash(x, z, 1901),
+          wild = jungly(x, z),
+          clearing = () => put(1, q < 0.08 ? TALLGRASS : sel(WILD_FLOWERS, q * 25 - 2));
+        if (t === JUNGLE && !wild) {
+          // a szomszéd világ talaja és növényzete szóródik be a dzsungelbe
+          if (n === LAV && q < 0.3) put(1, LAVENDER);
+          else if (q < 0.12 && ![SYNTH, CLOCK, CRYSTAL].includes(n)) clearing();
+          return n === SYNTH ? OSAND : GROUND[n];
+        }
+        let built = false;
+        const paving = LANDS[t](
+          x,
+          z,
+          (y, id) => {
+            built = true;
+            put(y, id);
+          },
+          h,
+          prop,
+        );
+        if (wild && t !== JUNGLE) {
+          // dzsungelfolt a szomszéd világban: füves talaj (az aljnövényzet a buildChunk-ban kerül rá), bokrok
+          if (paving === WATER || built || (t === SYNTH && siteAt(x, z))) return paving;
+          if (hash(x, z, 1057) < 0.2)
+            column(put, 1, 1 + Math.floor(hash(x, z, 1058) * 2), hash(x, z, 1059) < 0.5 ? MOSS : OAKLEAF);
+          return GRASS;
+        }
+        if (paving === WATER || d >= 18 || isSky(t) || t === PLANETARIUM || t === JUNGLE || n === JUNGLE)
+          return paving;
         // virágos-füves tisztás a két világ között; a talaj pettyezve úszik át
-        if (q < 0.12 && ![SYNTH, CLOCK, CRYSTAL].includes(t))
-          put(1, q < 0.08 ? TALLGRASS : sel(WILD_FLOWERS, q * 25 - 2));
+        if (q < 0.12 && ![SYNTH, CLOCK, CRYSTAL].includes(t)) clearing();
         return d < 12 && hash(x, z, 1902) < 0.5 * (1 - d / 12) ? GROUND[n] : paving;
       }
       // kis kő-kút tetővel (víz nélkül, sötét aknával)
@@ -2849,7 +2887,7 @@
             const wx = X0 + lx,
               wz = Z0 + lz,
               h = hm[lz * SZ + lx];
-            if (h + 3 >= H || themeAt(wx, wz) !== JUNGLE) continue;
+            if (h + 3 >= H || !jungly(wx, wz)) continue;
             const i = at(lx, h + 1, lz);
             if (B[i] !== AIR || B[at(lx, h, lz)] !== GRASS) continue;
             const q = hash(wx, wz, 35),
@@ -3075,12 +3113,13 @@
             }
         const group = new THREE.Group();
         group.position.set(OX, 0, OZ);
-        const marble = themes.get(cx + ',' + cz) === SYNTH;
+        const theme = themes.get(cx + ',' + cz),
+          natural = theme === SYNTH || theme === JUNGLE || isSky(theme);
         for (const [buf, mat] of [
-          [O, marble ? marbleO : matO],
-          [C, marble ? marbleC : matC],
-          [Wb, marble ? marbleW : matW],
-          [G, marble ? marbleG : matG],
+          [O, natural ? naturalO : matO],
+          [C, natural ? naturalC : matC],
+          [Wb, natural ? naturalW : matW],
+          [G, natural ? naturalG : matG],
           [V, matV],
         ]) {
           const g = mkGeo(buf);
@@ -3528,11 +3567,17 @@
       // a holdvilág színe (a Planetárium és a Kristálypark kivételével)
       const MOONLIGHT = [0.17, 0.22, 0.36];
       const withBase = (mat) => ({ mat, base: mat.color.clone() });
-      const dimmed = [...gearMats, turbineMat, stripeMat, stoneRingMat].map(withBase);
-      // a Márványromok díszei: szélmalom, zászlók, kaktuszok
-      const marbleDimmed = [woodMat, clothMat, ...flagMats, ...cactusMats, spineMat, ...bloomMats].map(
-        withBase,
-      );
+      const dimmed = [...gearMats, turbineMat, stripeMat].map(withBase);
+      // a Márványromok és a Lebegő szigetek díszei: szélmalom, zászlók, kaktuszok, kőgyűrűk
+      const naturalDimmed = [
+        woodMat,
+        clothMat,
+        ...flagMats,
+        ...cactusMats,
+        spineMat,
+        ...bloomMats,
+        stoneRingMat,
+      ].map(withBase);
       const FIXED = { [SYNTH]: 0.85, [LAV]: 0.9, [CLOCK]: 0.9 }; // örök naplementés tájak fényereje
       let dayS = null, // a ténylegesen látott nappali fény: mindig csak fokozatosan változik
         twiS = 0,
@@ -3617,36 +3662,39 @@
           bt = L3(L3(night, DAY.tint, dayK), DOME_TINT, indoor * starry), // csak a Kristályparkban
           warmed = ([r, g, b]) => [r, g * (1 - 0.1 * twi), b * (1 - 0.28 * twi)], // alkonyi színezet
           tn = warmed(bt),
-          // a Márványromok mindig a rendes nappal–holdfény skálán marad, bármelyik táj égboltja látszik
-          marbleTint = warmed(L3(MOONLIGHT, DAY.tint, dayK));
+          // a rendes nappal–holdfény skála, bármelyik táj égboltja látszik
+          naturalTint = warmed(L3(MOONLIGHT, DAY.tint, dayK));
         matO.color.setRGB(tn[0], tn[1], tn[2]);
         matC.color.setRGB(tn[0], tn[1], tn[2]);
         matW.color.setRGB(tn[0], tn[1], tn[2]);
-        cloudSea.material.color.setRGB(tn[0], tn[1], tn[2]);
         const lit = L3([1, 1, 1], tn, moonlit);
         for (const { mat, base } of dimmed)
           mat.color.setRGB(base.r * lit[0], base.g * lit[1], base.b * lit[2]);
-        marbleO.color.setRGB(...marbleTint);
-        marbleC.color.setRGB(...marbleTint);
-        marbleW.color.setRGB(...marbleTint);
-        for (const { mat, base } of marbleDimmed)
-          mat.color.setRGB(base.r * marbleTint[0], base.g * marbleTint[1], base.b * marbleTint[2]);
+        naturalO.color.setRGB(...naturalTint);
+        naturalC.color.setRGB(...naturalTint);
+        naturalW.color.setRGB(...naturalTint);
+        cloudSea.material.color.setRGB(...naturalTint);
+        for (const { mat, base } of naturalDimmed)
+          mat.color.setRGB(base.r * naturalTint[0], base.g * naturalTint[1], base.b * naturalTint[2]);
         // a lángok és lámpások éjjel is világítanak, csak visszafogottabban
         const lamp = L3([1, 1, 1], tn, 0.45 * moonlit);
         matG.color.setRGB(lamp[0], lamp[1], lamp[2]);
-        marbleG.color.setRGB(...L3([1, 1, 1], marbleTint, 0.45));
+        naturalG.color.setRGB(...L3([1, 1, 1], naturalTint, 0.45));
         starMat.opacity = Math.max(starry, Math.min(1, (0.6 - dayK) / 0.5));
         starPts.visible = starMat.opacity > 0.004; // nappal a csillagok ki sem rajzolódnak
         starTilt.rotation.z = -angle;
         sky.position.copy(camera.position);
         sunGroup.position.copy(camera.position);
         dreamSun.position.copy(camera.position);
-        const dusk = Math.max(dreamNight, 1 - Math.max(0, Math.min(1, sunY * 2 + 0.5)));
+        // álom-éjszaka, természetes alkony, sötét tájhangulat vagy látszó csillagok: a díszNap lenyugszik
+        const dusk = Math.max(dreamNight, 1 - natural, M.n, starMat.opacity);
         if (dreamSun.visible) {
           sunMesh.visible = false;
           if (dusk < 0.5) moonMesh.visible = false;
         }
-        sunDisc.position.y = 30 - 110 * dusk; // éjszakára a csíkos nap is lenyugszik
+        // 0,7-es sötétségnél már a teljes korong a láthatár alatt van
+        sunDisc.position.y = 30 - 90 * Math.min(1, dusk / 0.7);
+        sunDisc.visible = dusk < 0.7;
         starTilt.position.copy(camera.position);
         if (force || now - lastPaint > (jump ? 30 : 120)) {
           lastPaint = now;
