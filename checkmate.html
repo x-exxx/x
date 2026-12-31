@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -8,8 +8,6 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#8ec5ee;font-family:'Pixelify Sans',monospace;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 canvas{display:block;touch-action:none}
-#top{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:14px;padding:6px 14px;background:rgba(20,22,26,.45);color:#fff;border-radius:6px;font-size:18px;white-space:nowrap;pointer-events:none}
-#status:not(:empty){color:#ffd77a}
 #pad{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(5,56px);grid-template-rows:56px 56px;gap:6px}
 button{font:26px 'Pixelify Sans',monospace;color:#fff;background:rgba(80,82,86,.45);border:2px solid rgba(255,255,255,.35);border-radius:10px;touch-action:none;cursor:pointer;padding:0}
 button.on{background:rgba(200,200,205,.65)}
@@ -18,12 +16,11 @@ button.on{background:rgba(200,200,205,.65)}
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","chess.js":"https://esm.sh/chess.js@1.0.0"}}</script>
 </head>
 <body>
-<div id="top"><span id="move">Loading…</span><span id="status"></span></div>
 <div id="pad">
   <button data-k="f" style="grid-area:1/2" aria-label="Walk forward">↑</button>
-  <button data-k="l" style="grid-area:2/1" aria-label="Walk left">←</button>
+  <button data-k="l" style="grid-area:2/1" aria-label="Turn left">←</button>
   <button data-k="b" style="grid-area:2/2" aria-label="Walk back">↓</button>
-  <button data-k="r" style="grid-area:2/3" aria-label="Walk right">→</button>
+  <button data-k="r" style="grid-area:2/3" aria-label="Turn right">→</button>
   <button class="round" id="level" style="grid-column:4" aria-label="Level view">⌖</button>
   <button class="round" id="over" style="grid-column:5" aria-label="Overview">X</button>
 </div>
@@ -59,21 +56,21 @@ sun.shadow.normalBias = .05;
 scene.add(sun);
 
 /* ---------- procedural voxel textures ---------- */
-function canvasTex(draw){
-  const c = document.createElement('canvas'); c.width = c.height = 16;
+function canvasTex(draw,size=16){
+  const c = document.createElement('canvas'); c.width = c.height = size;
   draw(c.getContext('2d'));
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.NearestFilter;
   return t;
 }
-const noise = (base,amt) => canvasTex(g => {
-  for(let x=0;x<16;x++) for(let y=0;y<16;y++){
+const noise = (base,amt,size=16) => canvasTex(g => {
+  for(let x=0;x<size;x++) for(let y=0;y<size;y++){
     g.fillStyle = base; g.fillRect(x,y,1,1);
     g.fillStyle = Math.random()<.5 ? `rgba(0,0,0,${rnd(0,amt)})` : `rgba(255,255,255,${rnd(0,amt)})`;
     g.fillRect(x,y,1,1);
   }
-});
+},size);
 const matte = o => new THREE.MeshStandardMaterial({roughness:.88,metalness:.04,...o});
 const box = new THREE.BoxGeometry(1,1,1);
 function mesh(geo,mat,x=0,y=0,z=0,parent=scene){
@@ -83,7 +80,11 @@ function mesh(geo,mat,x=0,y=0,z=0,parent=scene){
 }
 
 /* ---------- board ---------- */
-const squares = [matte({map:noise('#c5b189',.12)}), matte({map:noise('#6e533c',.14)})];
+const squares = ['#e6e6e3','#161618'].map(base => {
+  const map = noise(base,.07,64);
+  map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return matte({map});
+});
 for(let f=0;f<8;f++) for(let r=0;r<8;r++)
   mesh(box,squares[(f+r+1)%2],(f-3.5)*8,-.5,(3.5-r)*8).scale.set(8,1,8);
 
@@ -135,14 +136,24 @@ for(const [side,off] of [[0,-14],[1,10],[2,18],[3,-8]]){
   w.position.set(off,-39,36.5); g.add(w);
   const lip = new THREE.Mesh(box,waterMat); lip.position.set(off,-1.9,36); lip.scale.set(5,.3,1.2); g.add(lip);
 }
-const cloudMat = new THREE.MeshLambertMaterial({color:'#ffffff',emissive:'#667788'});
+const wisp = document.createElement('canvas'); wisp.width = wisp.height = 128;
+const wg = wisp.getContext('2d');
+for(let i=0;i<26;i++){
+  const x = rnd(34,94), y = rnd(44,84), r = rnd(14,32);
+  const grad = wg.createRadialGradient(x,y,0,x,y,r);
+  grad.addColorStop(0,'rgba(255,255,255,.3)'); grad.addColorStop(1,'rgba(255,255,255,0)');
+  wg.fillStyle = grad; wg.fillRect(0,0,128,128);
+}
+const wispTex = new THREE.CanvasTexture(wisp);
+wispTex.colorSpace = THREE.SRGBColorSpace;
+const cloudGeo = new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
 const clouds = [];
-for(let i=0;i<34;i++){
-  const g = new THREE.Group(), a = rnd(0,6.283), d = rnd(80,300);
-  g.position.set(Math.cos(a)*d,rnd(-90,10),Math.sin(a)*d);
-  for(let j=0;j<5;j++){
-    const m = new THREE.Mesh(box,cloudMat);
-    m.position.set(rnd(-10,10),rnd(-1,1),rnd(-6,6)); m.scale.set(rnd(8,18),rnd(3,5),rnd(7,13)); g.add(m);
+for(let i=0;i<42;i++){
+  const g = new THREE.Group(), a = rnd(0,6.283), d = rnd(0,260);
+  g.position.set(Math.cos(a)*d,rnd(-135,-55),Math.sin(a)*d);
+  for(let j=0;j<3;j++){ // thin layers, each at most a few metres apart
+    const m = new THREE.Mesh(cloudGeo,new THREE.MeshBasicMaterial({map:wispTex,transparent:true,opacity:rnd(.3,.55),depthWrite:false,side:THREE.DoubleSide}));
+    m.position.set(rnd(-14,14),j*1.6,rnd(-9,9)); m.scale.set(rnd(45,90),1,rnd(20,45)); g.add(m);
   }
   scene.add(g); clouds.push(g);
 }
@@ -294,7 +305,6 @@ function relocate(from,to,promo){
   slide(p,path,1.9,()=>{ if(promo) setType(p,promo); });
 }
 function play(mv){
-  const num = game.moveNumber(), white = game.turn()==='w';
   const m = game.move({from:mv.from,to:mv.to,promotion:mv.promotion});
   if(m.captured) capture(m.flags.includes('e') ? m.to[0]+m.from[1] : m.to);
   relocate(m.from,m.to,m.promotion);
@@ -308,14 +318,9 @@ function play(mv){
     const k = game.board().flat().find(c=>c && c.type==='k' && c.color===game.turn());
     checkMark.position.copy(at(k.square,.02));
   }
-  $('move').textContent = `${num}${white?'.':'...'} ${m.san}`;
-  let status = game.isCheck() ? 'Check' : '';
   const draw = game.isStalemate() ? 'stalemate' : game.isThreefoldRepetition() ? 'threefold repetition'
     : game.isInsufficientMaterial() ? 'insufficient material' : game.isDraw() ? '50-move rule' : '';
-  if(game.isCheckmate()) status = `Checkmate, ${white?'White':'Black'} wins`;
-  else if(draw) status = `Draw: ${draw}`;
   if(game.isCheckmate() || draw){ phase = 'over'; timer = 5; }
-  $('status').textContent = status;
 }
 function updateMatch(dt){
   timer -= dt;
@@ -326,7 +331,6 @@ function updateMatch(dt){
     chooseMove().then(m => { thinking = false; play(m); timer = Math.max(2,rnd(3,4)-(performance.now()-start)/1000); });
   } else if(phase==='over'){
     phase = 'rise'; timer = 2.6;
-    $('status').textContent = 'Resetting Board';
     fromMark.visible = toMark.visible = checkMark.visible = false;
     for(const p of pieces) if(p.captured){
       p.g.visible = true;
@@ -340,13 +344,12 @@ function updateMatch(dt){
     }
   } else if(phase==='glide'){
     game.reset(); phase = 'play'; timer = 2;
-    $('move').textContent = 'New game'; $('status').textContent = '';
   }
 }
 
 /* ---------- player and collision ---------- */
 const pos = V(4,EYE,33.5);
-let yaw = 0, pitch = 0, levelling = false, overview = false, blend = 0;
+let yaw = 0, turnSpeed = 0, pitch = 0, levelling = false, overview = false, blend = 0;
 const avatar = new THREE.Group(); // layer 1: never drawn by the mirror camera
 for(const [c,y,w,h,d] of [['#3b4a7a',.4,.5,.8,.3],['#2f9c9a',1.15,.7,.7,.35],['#c99373',1.72,.45,.45,.45]]){
   const m = new THREE.Mesh(box,matte({color:c})); m.position.y = y; m.scale.set(w,h,d); m.layers.set(1); avatar.add(m);
@@ -378,13 +381,13 @@ function collide(){
 /* ---------- input ---------- */
 const held = {}, keys = {KeyW:'f',ArrowUp:'f',KeyS:'b',ArrowDown:'b',KeyA:'l',ArrowLeft:'l',KeyD:'r',ArrowRight:'r'};
 const pad = {};
-const toggle = () => { overview = !overview; if(overview) document.exitPointerLock?.(); };
+const toggle = () => overview = !overview;
 addEventListener('keydown',e => {
   if(keys[e.code]){ held[e.code] = true; e.preventDefault(); }
   if(e.code==='KeyX' && !e.repeat) toggle();
 });
 addEventListener('keyup',e => delete held[e.code]);
-addEventListener('blur',() => { for(const k in held) delete held[k]; for(const k in pad) delete pad[k]; });
+addEventListener('blur',() => { drag = null; for(const k in held) delete held[k]; for(const k in pad) delete pad[k]; });
 for(const b of document.querySelectorAll('[data-k]')){
   b.addEventListener('pointerdown',e => { e.preventDefault(); b.setPointerCapture(e.pointerId); pad[b.dataset.k] = true; b.classList.add('on'); });
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])
@@ -402,21 +405,17 @@ function look(dx,dy,s){
 const cv = renderer.domElement;
 let drag = null;
 cv.addEventListener('pointerdown',e => {
-  if(drag && e.pointerType==='touch') return;
+  if(drag || (e.pointerType==='mouse' && e.button!==0)) return;
   drag = {id:e.pointerId,x:e.clientX,y:e.clientY};
   cv.setPointerCapture(e.pointerId);
-  if(e.pointerType==='mouse' && !overview){
-    try{ cv.requestPointerLock()?.catch?.(()=>{}); }catch{}
-  }
 });
 cv.addEventListener('pointermove',e => {
-  if(document.pointerLockElement || !drag || e.pointerId!==drag.id) return;
+  if(!drag || e.pointerId!==drag.id) return;
   look(e.clientX-drag.x,e.clientY-drag.y,.005);
   drag.x = e.clientX; drag.y = e.clientY;
 });
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])
   cv.addEventListener(ev,e => { if(drag?.id===e.pointerId) drag = null; });
-document.addEventListener('mousemove',e => { if(document.pointerLockElement) look(e.movementX,e.movementY,.0022); });
 
 /* ---------- overhead sky-mirror ---------- */
 const target = new THREE.WebGLRenderTarget(1536,1536,{type:THREE.HalfFloatType,samples:4});
@@ -441,14 +440,12 @@ renderer.setAnimationLoop(() => {
   updateMatch(dt); updateTweens(dt);
   if(!overview && blend===0){
     const on = k => pad[k] || Object.keys(held).some(c=>keys[c]===k);
-    let fw = !!on('f') - !!on('b'), st = !!on('r') - !!on('l');
-    const len = Math.hypot(fw,st);
-    if(len){
-      const s = 8*dt/len;
-      pos.x += (-Math.sin(yaw)*fw + Math.cos(yaw)*st)*s;
-      pos.z += (-Math.cos(yaw)*fw - Math.sin(yaw)*st)*s;
-    }
-  }
+    const fw = !!on('f') - !!on('b'), turn = !!on('l') - !!on('r');
+    turnSpeed += (turn*1.9 - turnSpeed)*Math.min(1,12*dt); // eased rotation
+    yaw += turnSpeed*dt;
+    pos.x -= Math.sin(yaw)*fw*8*dt;
+    pos.z -= Math.cos(yaw)*fw*8*dt;
+  } else turnSpeed = 0;
   collide();
   if(levelling){ pitch *= Math.exp(-8*dt); if(Math.abs(pitch)<.002){ pitch = 0; levelling = false; } }
   blend = THREE.MathUtils.clamp(blend+(overview?dt:-dt)/1.4,0,1);
