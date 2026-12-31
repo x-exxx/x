@@ -9,9 +9,9 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#8ec5ee;font-family:'Pixelify Sans',monospace;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 canvas{display:block;touch-action:none}
 #pad{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(5,56px);grid-template-rows:56px 56px;gap:6px}
-button{font:26px 'Pixelify Sans',monospace;color:#fff;background:rgba(80,82,86,.45);border:2px solid rgba(255,255,255,.35);border-radius:10px;touch-action:none;cursor:pointer;padding:0}
-button.on{background:rgba(200,200,205,.65)}
-.round{border-radius:50%;grid-row:2}
+button,button:hover,button:active,button:focus{-webkit-appearance:none;appearance:none;font:26px 'Pixelify Sans',monospace;color:#fff;background:rgba(40,44,52,.14);border:1px solid rgba(255,255,255,.6);border-radius:10px;text-shadow:0 0 3px rgba(0,0,0,.65);touch-action:none;cursor:pointer;padding:0;opacity:1;filter:none;transform:none;transition:none;-webkit-tap-highlight-color:transparent}
+button:focus:not(:focus-visible){outline:none}
+#pad .round{border-radius:50%;grid-row:2}
 </style>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","chess.js":"https://esm.sh/chess.js@1.0.0"}}</script>
 </head>
@@ -51,8 +51,8 @@ sun.position.set(45,80,30);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048,2048);
 Object.assign(sun.shadow.camera,{left:-55,right:55,top:55,bottom:-55,near:10,far:200});
-sun.shadow.bias = -.0005;
-sun.shadow.normalBias = .05;
+sun.shadow.bias = -.0003;
+sun.shadow.normalBias = .12;
 scene.add(sun);
 
 /* ---------- procedural voxel textures ---------- */
@@ -88,7 +88,7 @@ const squares = ['#e6e6e3','#161618'].map(base => {
 for(let f=0;f<8;f++) for(let r=0;r<8;r++)
   mesh(box,squares[(f+r+1)%2],(f-3.5)*8,-.5,(3.5-r)*8).scale.set(8,1,8);
 
-/* ---------- stone rim and floating rock ---------- */
+/* ---------- stone border frame ---------- */
 const stoneTex = noise('#ffffff',.3);
 function blocks(list,sx,sy,sz){
   const im = new THREE.InstancedMesh(box,matte({map:stoneTex}),list.length);
@@ -104,38 +104,10 @@ for(let x=-35.5;x<36;x++) for(let z=-35.5;z<36;z++){
   const e = Math.max(Math.abs(x),Math.abs(z));
   if(e<32) continue;
   if(e<35) rim.push([x,-.5,z, e<33?'#55565d':'#44454c']);
-  rim.push([x,-1.5,z,'#393a41']);
+  else rim.push([x,-1.5,z,'#393a41']); // outer ledge
 }
 blocks(rim,1,1,1);
-const rock = [];
-for(let i=0;i<15;i++){
-  const half = 36-i*2.4, n = Math.max(1,Math.round(half/2)), s = half*2/n;
-  for(let a=0;a<n;a++) for(let b=0;b<n;b++){
-    const ring = Math.min(a,b,n-1-a,n-1-b);
-    if(ring>1 && i<14) continue;
-    const col = ['#8b8d8f','#777a7c','#9a9a96','#66686c'][Math.random()*4|0];
-    rock.push([-half+(a+.5)*s, -3.5-i*3-(i?rnd(0,1.6):0), -half+(b+.5)*s, col]);
-  }
-}
-blocks(rock,4.3,3.2,4.3);
-
-/* ---------- waterfalls and clouds ---------- */
-const water = canvasTex(g => {
-  g.fillStyle = '#3f8fd6'; g.fillRect(0,0,16,16);
-  for(let i=0;i<40;i++){
-    g.fillStyle = Math.random()<.5 ? '#8cc8f2' : '#e8f6ff';
-    g.fillRect(Math.random()*16|0,Math.random()*16|0,1,2+Math.random()*3|0);
-  }
-});
-water.wrapS = water.wrapT = THREE.RepeatWrapping;
-water.repeat.set(1,14);
-const waterMat = new THREE.MeshBasicMaterial({map:water,transparent:true,opacity:.82,side:THREE.DoubleSide});
-for(const [side,off] of [[0,-14],[1,10],[2,18],[3,-8]]){
-  const g = new THREE.Group(); g.rotation.y = side*Math.PI/2; scene.add(g);
-  const w = new THREE.Mesh(new THREE.PlaneGeometry(5,75),waterMat);
-  w.position.set(off,-39,36.5); g.add(w);
-  const lip = new THREE.Mesh(box,waterMat); lip.position.set(off,-1.9,36); lip.scale.set(5,.3,1.2); g.add(lip);
-}
+/* ---------- clouds ---------- */
 const wisp = document.createElement('canvas'); wisp.width = wisp.height = 128;
 const wg = wisp.getContext('2d');
 for(let i=0;i<26;i++){
@@ -159,20 +131,20 @@ for(let i=0;i<42;i++){
 }
 
 /* ---------- Staunton pieces ---------- */
-const pieceMats = {w:matte({color:'#efeae1',flatShading:true}), b:matte({color:'#232529',flatShading:true})};
+const pieceMats = {w:matte({color:'#efeae1'}), b:matte({color:'#232529'})};
 const accents = {w:matte({color:'#8d877c'}), b:matte({color:'#08090a'})};
 const SPEC = {
-  p:[1.9,6.5,[[.9,1.8],[.6,3.8],[1.35,4],[1.35,4.3],[.7,4.5],[1.05,4.9],[1.18,5.4],[.95,6],[.5,6.35],[0,6.45]]],
-  r:[2.35,7.4,[[1.6,1.8],[1.35,5],[1.85,5.4],[1.85,6.4],[0,6.4]]],
-  n:[2.35,8.4,[[1.7,1.7],[1.7,2.1],[0,2.2]]],
-  b:[2.35,10,[[1.35,2],[.75,5.6],[1.55,5.9],[1.55,6.2],[.8,6.5],[1.2,7.1],[1.38,7.8],[1.05,8.6],[.4,9.3],[.2,9.4],[.4,9.7],[.22,10],[0,10.05]]],
-  q:[2.7,12,[[1.6,2],[.85,7.5],[1.85,7.9],[1.85,8.3],[1,8.7],[1.65,10.7],[1.35,10.8],[.8,11.1],[0,11.4]]],
-  k:[2.85,14,[[1.7,2],[.95,8],[1.95,8.4],[1.95,8.8],[1.1,9.2],[1.6,11],[1.7,11.3],[.7,11.8],[0,12]]]
+  p:[1.9,6.5,[[.9,1.8],[.6,3.8],[1.35,4],[1.35,4.3],[.7,4.5],[1.05,4.9],[1.18,5.4],[.95,6],[.5,6.35],[.002,6.45]]],
+  r:[2.35,7.4,[[1.6,1.8],[1.35,5],[1.85,5.4],[1.85,6.4],[.002,6.4]]],
+  n:[2.35,8.4,[[1.7,1.7],[1.7,2.1],[.002,2.2]]],
+  b:[2.35,10,[[1.35,2],[.75,5.6],[1.55,5.9],[1.55,6.2],[.8,6.5],[1.2,7.1],[1.38,7.8],[1.05,8.6],[.4,9.3],[.2,9.4],[.4,9.7],[.22,10],[.002,10.05]]],
+  q:[2.7,12,[[1.6,2],[.85,7.5],[1.85,7.9],[1.85,8.3],[1,8.7],[1.65,10.7],[1.35,10.8],[.8,11.1],[.002,11.4]]],
+  k:[2.85,14,[[1.7,2],[.95,8],[1.95,8.4],[1.95,8.8],[1.1,9.2],[1.6,11],[1.7,11.3],[.7,11.8],[.002,12]]]
 };
 const protos = {};
 for(const [t,[R,,top]] of Object.entries(SPEC)){
   const g = protos[t] = new THREE.Group();
-  const pts = [[0,0],[R,0],[R,.55],[R*.88,.8],[R*.93,1.1],[R*.74,1.45],...top].map(p=>new THREE.Vector2(...p));
+  const pts = [[.002,0],[R,0],[R,.55],[R*.88,.8],[R*.93,1.1],[R*.74,1.45],...top].map(p=>new THREE.Vector2(...p));
   mesh(new THREE.LatheGeometry(pts,40),null,0,0,0,g);
   const b = (w,h,d,x,y,z,rx=0,ry=0,acc=false) => {
     const m = mesh(box,null,x,y,z,g); m.scale.set(w,h,d); m.rotation.set(rx,ry,0); m.userData.acc = acc;
@@ -183,7 +155,7 @@ for(const [t,[R,,top]] of Object.entries(SPEC)){
     for(let i=0;i<10;i++){ const a=i*Math.PI/5; mesh(new THREE.ConeGeometry(.34,1.2,8),null,Math.sin(a)*1.45,11.2,Math.cos(a)*1.45,g); }
     mesh(new THREE.SphereGeometry(.55,24,16),null,0,11.8,0,g);
   }
-  if(t==='k'){ b(.55,2.2,.55,0,12.95,0); b(1.7,.55,.55,0,13.15,0); }
+  if(t==='k'){ b(.55,2.2,.55,0,12.95,0); b(1.7,.55,.53,0,13.15,0); }
   if(t==='n'){ // faceted horse head, facing -z
     b(2.2,1.8,2.3,0,2.9,0,-.15); b(1.7,3,1.8,0,4.5,.25,-.28); b(1.6,1.7,2.4,0,6.4,-.35,.2);
     b(1.25,1.15,1.6,0,5.85,-1.8,.38); b(1,.45,1.5,0,5.05,-1.25,.15);
@@ -191,9 +163,20 @@ for(const [t,[R,,top]] of Object.entries(SPEC)){
       mesh(new THREE.ConeGeometry(.38,1.2,4),null,s*.52,7.65,.25,g);
       b(.12,.34,.42,s*.83,6.65,-.65,.2,0,true); b(.12,.22,.22,s*.64,5.95,-2.35,.38,0,true);
     }
-    for(let i=0;i<6;i++) b(.6,.85,.85,0,7.25-i*.8,.6+i*.16+(i%2)*.14,-.3);
+    for(let i=0;i<6;i++) b(.6-(i%2)*.04,.85,.85,0,7.25-i*.8,.6+i*.16+(i%2)*.14,-.3);
   }
 }
+// bake faceted normals into the geometry (same low-poly look, no shader-derived normals)
+const faceted = new Map();
+for(const g of Object.values(protos)) g.traverse(m => {
+  if(!m.isMesh) return;
+  if(!faceted.has(m.geometry)){
+    const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    geo.computeVertexNormals();
+    faceted.set(m.geometry,geo);
+  }
+  m.geometry = faceted.get(m.geometry);
+});
 function setType(p,type){
   p.type = type; p.r = SPEC[type][0];
   p.g.clear();
@@ -389,10 +372,11 @@ addEventListener('keydown',e => {
 addEventListener('keyup',e => delete held[e.code]);
 addEventListener('blur',() => { drag = null; for(const k in held) delete held[k]; for(const k in pad) delete pad[k]; });
 for(const b of document.querySelectorAll('[data-k]')){
-  b.addEventListener('pointerdown',e => { e.preventDefault(); b.setPointerCapture(e.pointerId); pad[b.dataset.k] = true; b.classList.add('on'); });
+  b.addEventListener('pointerdown',e => { e.preventDefault(); b.setPointerCapture(e.pointerId); pad[b.dataset.k] = true; });
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])
-    b.addEventListener(ev,() => { delete pad[b.dataset.k]; b.classList.remove('on'); });
+    b.addEventListener(ev,() => delete pad[b.dataset.k]);
 }
+for(const b of document.querySelectorAll('button')) b.addEventListener('pointerdown',e => e.preventDefault()); // no focus or press styling
 $('level').onclick = () => levelling = true;
 $('over').onclick = toggle;
 addEventListener('contextmenu',e => e.preventDefault());
@@ -458,7 +442,6 @@ renderer.setAnimationLoop(() => {
   camera.updateProjectionMatrix();
   avatar.position.set(pos.x,0,pos.z); avatar.rotation.y = yaw;
   k>.25 ? camera.layers.enable(1) : camera.layers.disable(1);
-  water.offset.y = (water.offset.y+dt*1.3)%1;
   for(const c of clouds){ c.position.x += dt*1.2; if(c.position.x>320) c.position.x = -320; }
 
   renderer.shadowMap.needsUpdate = true;
