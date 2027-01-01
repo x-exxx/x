@@ -12,6 +12,8 @@ canvas{display:block;touch-action:none}
 button,button:hover,button:active,button:focus{-webkit-appearance:none;appearance:none;font:26px 'Pixelify Sans',monospace;color:#fff;background:rgba(40,44,52,.14);border:1px solid rgba(255,255,255,.6);border-radius:10px;text-shadow:0 0 3px rgba(0,0,0,.65);touch-action:none;cursor:pointer;padding:0;opacity:1;filter:none;transform:none;transition:none;-webkit-tap-highlight-color:transparent}
 button:focus:not(:focus-visible){outline:none}
 #pad .round{border-radius:50%;grid-row:2}
+#pad.overview button{visibility:hidden}
+#pad.overview #over{visibility:visible;width:28px;height:28px;font-size:13px;place-self:center}
 </style>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","chess.js":"https://esm.sh/chess.js@1.0.0"}}</script>
 </head>
@@ -333,9 +335,10 @@ function updateMatch(dt){
 /* ---------- player and collision ---------- */
 const pos = V(4,EYE,33.5);
 let yaw = 0, turnSpeed = 0, pitch = 0, levelling = false, overview = false, blend = 0;
-const avatar = new THREE.Group(); // layer 1: never drawn by the mirror camera
+const avatar = new THREE.Group();
+avatar.visible = false; // never drawn: walking, 'X' overview or sky-mirror
 for(const [c,y,w,h,d] of [['#3b4a7a',.4,.5,.8,.3],['#2f9c9a',1.15,.7,.7,.35],['#c99373',1.72,.45,.45,.45]]){
-  const m = new THREE.Mesh(box,matte({color:c})); m.position.y = y; m.scale.set(w,h,d); m.layers.set(1); avatar.add(m);
+  const m = new THREE.Mesh(box,matte({color:c})); m.position.y = y; m.scale.set(w,h,d); avatar.add(m);
 }
 scene.add(avatar);
 const solids = () => pieces.filter(p => p.g.visible && p.g.position.y > -SPEC[p.type][1]);
@@ -364,7 +367,7 @@ function collide(){
 /* ---------- input ---------- */
 const held = {}, keys = {KeyW:'f',ArrowUp:'f',KeyS:'b',ArrowDown:'b',KeyA:'l',ArrowLeft:'l',KeyD:'r',ArrowRight:'r'};
 const pad = {};
-const toggle = () => overview = !overview;
+const toggle = () => { overview = !overview; $('pad').classList.toggle('overview',overview); };
 addEventListener('keydown',e => {
   if(keys[e.code]){ held[e.code] = true; e.preventDefault(); }
   if(e.code==='KeyX' && !e.repeat) toggle();
@@ -441,7 +444,6 @@ renderer.setAnimationLoop(() => {
   camera.fov = THREE.MathUtils.lerp(75,topFov,k);
   camera.updateProjectionMatrix();
   avatar.position.set(pos.x,0,pos.z); avatar.rotation.y = yaw;
-  k>.25 ? camera.layers.enable(1) : camera.layers.disable(1);
   for(const c of clouds){ c.position.x += dt*1.2; if(c.position.x>320) c.position.x = -320; }
 
   renderer.shadowMap.needsUpdate = true;
