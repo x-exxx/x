@@ -1,1 +1,1 @@
-© 2026 All rights reserved.
+© 2026-2027 All rights reserved.
