@@ -1105,20 +1105,30 @@
           tone = Math.floor(hash(x, z, 3101) * 3);
         if (!a && !b && keep(x, z, 5)) {
           const kind = Math.floor(hash(x, z, 3100) * 4); // a fényoszlop kétszer gyakoribb
-          if (kind >= 2) {
-            put(1, BRASS);
-            put(2, BRASS);
-          }
-          if (prop) prop(['halo', 'octa', 'beam', 'beam'][kind], x + 0.5, kind >= 2 ? 0 : 7, z + 0.5, tone);
+          if (prop && kind >= 2) prop('beam', x + 0.5, 0, z + 0.5, tone);
         }
         if (prop) {
-          // fényoszlopok a köztes pontokon, forgó padlóábrák, lebegő égi formák
+          // fényoszlopok a köztes pontokon, forgó padlóábrák, lebegő égi formák, reflektorcsóvák
           if (Math.abs(a) === 6 && Math.abs(b) === 6 && hash(x, z, 3103) < 0.35 && keep(x, z, 4))
             prop('beam', x + 0.5, 0, z + 0.5, tone);
           if (mod(x, 8) === 4 && mod(z, 8) === 4 && (a || b) && keep(x, z, 3))
             prop('glyph', x + 0.5, 0.03, z + 0.5, Math.floor(hash(x, z, 3104) * 12));
-          if (mod(x, 12) === 3 && mod(z, 12) === 9 && keep(x, z, 6))
-            prop('skyShape', x + 0.5, 9 + hash(x, z, 3105) * 28, z + 0.5, Math.floor(hash(x, z, 3106) * 6));
+          if (mod(x, 10) === 3 && mod(z, 10) === 7 && keep(x, z, 6) && skyKeep(x, z))
+            prop(
+              'skyShape',
+              x + 0.5 + (hash(x, z, 3108) - 0.5) * 6,
+              skyHeight(x, z),
+              z + 0.5 + (hash(x, z, 3109) - 0.5) * 6,
+              Math.floor(hash(x, z, 3106) * 6),
+            );
+          if (mod(x, 32) === 16 && mod(z, 32) === 16 && hash(x, z, 3110) < 0.85 && keep(x, z, 12))
+            prop(
+              'spotCone',
+              x + 0.5 + (hash(x, z, 3111) - 0.5) * 16,
+              spotHeight(x, z),
+              z + 0.5 + (hash(x, z, 3112) - 0.5) * 16,
+              Math.floor(hash(x, z, 3113) * 3),
+            );
         }
         if (!mod(x, 24)) return GOLD;
         if (!mod(z, 24)) return TURQ;
@@ -1267,7 +1277,138 @@
         beamMats = [0, 1, 2].map(() => glass(0xffc93c, 0.4)),
         beamColors = [0xffc93c, 0x35e8e0, 0xa678ff].map((c) => new THREE.Color(c)),
         squareGeo = shared(new THREE.TorusGeometry(1, 0.05, 4, 4)), // 4 szakaszos tórusz = négyzetkeret
-        glyphMats = [0.25, 0.8].flatMap((o) => [0xffc93c, 0x35e8e0, 0xa678ff].map((c) => glass(c, o)));
+        glyphMats = [0.85, 0.92].flatMap((o) => [0xffc93c, 0x35e8e0, 0xbd93ff].map((c) => glass(c, c === 0xbd93ff ? 0.95 : o)));
+      // magasságok: az égi formák lent sűrűbbek, felfelé ritkulnak (1,5–35 m)
+      const skyHeight = (x, z) => 1.5 + hash(x, z, 3105) ** 2.5 * 33.5,
+        // ritkítás: 12 m alatt a formák 50%-a, 12–24 m között 40%-a marad el
+        skyKeep = (x, z) => {
+          const h = skyHeight(x, z);
+          return hash(x, z, 3114) >= (h < 12 ? 0.5 : h < 24 ? 0.4 : 0);
+        },
+        // három reflektorszint (10–12, 20–25, 35–42 m): a szomszédos csóvák szintje mindig eltér
+        spotHeight = (x, z) => {
+          const [low, range] = [
+            [10, 2],
+            [20, 5],
+            [35, 7],
+          ][mod(Math.floor(x / 32) + Math.floor(z / 32), 3)];
+          return low + hash(x, z, 3107) * range;
+        };
+      // 1–3 egymásba ágyazott kör/négyzet réteg, rétegenként saját iránnyal és sebességgel
+      function nestedShape(g, wx, wz, radius, mats, first, dir, depth) {
+        const count = 1 + Math.floor(hash(wx, wz, 11) * 3),
+          counter = hash(wx, wz, 16) < 0.65,
+          layers = [];
+        let r = radius,
+          wasSquare = false;
+        for (let i = 0; i < count; i++) {
+          const square = hash(wx, wz, 12 + i) < 0.5;
+          if (i) r *= wasSquare && !square ? 0.6 : 0.68; // a kör is beférjen a négyzetbe
+          // a kör enyhén ovális, hogy a forgása látszódjon
+          const m = mesh(g, square ? squareGeo : torusGeo, mats[first + ((i + wx + wz) & 1 ? 1 : i % 3)], r, square ? r : r * 0.9, depth || r);
+          layers.push({
+            m,
+            speed: (counter && i % 2 ? -dir : dir) * (1 + i * 0.55 + hash(wx, wz, 20 + i) * 0.4),
+          });
+          wasSquare = square;
+        }
+        return layers;
+      }
+      // reflektor-csokrok: egy közös pontból szétnyíló, különálló jeges-fehér sugarak
+      const SPOT_SEG = 20; // egy sugárkúp körszeletei
+      const spotShader = (blendSrc, extra, vertexShader, fragmentShader) =>
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.CustomBlending,
+          blendSrc,
+          blendDst: THREE.OneFactor,
+          uniforms: { fogFar: { value: FOGFAR } },
+          vertexShader,
+          fragmentShader,
+          ...extra,
+        });
+      const beamRayMat = spotShader(
+        THREE.OneMinusDstColorFactor, // „screen” keverés: nem ég ki
+        {},
+        `
+          attribute float aPow;
+          varying float vS, vPow, vWorldY;
+          varying vec3 vN, vView;
+          void main() {
+            vWorldY = (modelMatrix * vec4(position, 1.0)).y;
+            vS = uv.y; // 0 a csúcsnál, 1 a talajnál
+            vPow = aPow;
+            vec4 view = modelViewMatrix * vec4(position, 1.0);
+            vView = view.xyz;
+            vN = normalMatrix * normal;
+            gl_Position = projectionMatrix * view;
+          }`,
+        `
+          uniform float fogFar;
+          varying float vS, vPow, vWorldY;
+          varying vec3 vN, vView;
+          void main() {
+            float facing = abs(dot(normalize(vN), normalize(vView)));
+            float soft = pow(facing, 1.7); // lágy oldalélek
+            float fade = smoothstep(0.0, 0.18, vS) * mix(1.0, 0.6, vS); // lágy beúszás fent
+            float far = 1.0 - smoothstep(fogFar * 0.55, fogFar, length(vView));
+            float worldY = vWorldY - ${(SEA + 1).toFixed(1)}; // magasság a padló felett
+            float foot = smoothstep(0.0, 0.45, worldY); // puha beolvadás a fényfoltba
+            gl_FragColor = vec4(vec3(0.86, 0.95, 1.0) * (0.34 * vPow * soft * fade * far * foot), 1.0);
+          }`,
+      );
+      const poolVertex = `
+          attribute float aPow;
+          varying vec2 vP;
+          varying float vPow, vDist;
+          void main() {
+            vP = uv;
+            vPow = aPow;
+            vec4 view = modelViewMatrix * vec4(position, 1.0);
+            vDist = length(view.xyz);
+            gl_Position = projectionMatrix * view;
+          }`,
+        poolFragment = (light) => `
+          uniform float fogFar;
+          varying vec2 vP;
+          varying float vPow, vDist;
+          void main() {
+            float d = length(vP);
+            float halo = pow(max(0.0, 1.0 - d * d), 2.0); // puhán kifutó perem
+            float core = 1.0 - smoothstep(0.15, 0.7, d); // fényes mag
+            float far = 1.0 - smoothstep(fogFar * 0.55, fogFar, vDist);
+            gl_FragColor = vec4(${light} * vPow * far, 1.0);
+          }`,
+        offset = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+      // 1. menet: a meglévő színt erősíti fel (kirajzolja a kockák és a padlóábrák mintáját)
+      const poolGainMat = spotShader(
+          THREE.DstColorFactor,
+          offset,
+          poolVertex,
+          poolFragment('vec3(0.9, 1.0, 1.15) * (1.3 * halo + 1.2 * core)'),
+        ),
+        // 2. menet: hideg fehér derengés, „screen” keveréssel
+        poolGlowMat = spotShader(
+          THREE.OneMinusDstColorFactor,
+          offset,
+          poolVertex,
+          poolFragment('vec3(0.8, 0.92, 1.0) * (0.2 * halo + 0.3 * core)'),
+        );
+      // egy reflektor összes sugara egyetlen geometriában (kevés rajzolási hívás)
+      function spotGeometry(count, uv, pow, index, reach) {
+        const geo = new THREE.BufferGeometry(),
+          attr = (data, size) => new THREE.BufferAttribute(new Float32Array(data), size),
+          dynamic = () => attr(count * 3, 3).setUsage(THREE.DynamicDrawUsage);
+        geo.setAttribute('position', dynamic());
+        geo.setAttribute('normal', dynamic());
+        geo.setAttribute('uv', attr(uv, 2));
+        geo.setAttribute('aPow', attr(pow, 1));
+        geo.setIndex(index);
+        geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -reach / 2, 0), reach * 1.5 + 10);
+        return geo;
+      }
       function mesh(g, geo, mat, sx, sy = sx, sz = sx) {
         const m = new THREE.Mesh(geo, mat);
         m.scale.set(sx, sy, sz);
@@ -1538,23 +1679,116 @@
             mat.color.copy(beamColors[i]).lerp(beamColors[(i + 1) % 3], k - i);
           };
         } else if (type === 'glyph') {
-          // lapos, forgó fény-alakzat a padlón (0–5 halvány, 6–11 erős; páratlan: négyzet)
-          const geo = arg % 2 ? squareGeo : torusGeo,
-            size = 1 + hash(wx | 0, wz | 0, 7) * 2,
-            shapes = [1, 0.6].map((k) => {
-              const m = mesh(g, geo, glyphMats[(arg >> 1) % 6], size * k, size * k, 0.15);
-              m.rotation.x = -Math.PI / 2;
-              return m;
-            });
-          tick = (t) => shapes.forEach((m, i) => (m.rotation.z = ((i ? -dir : dir) * t) / 2400 + phase));
-        } else if (type === 'skyShape') {
-          const geo = arg % 2 ? squareGeo : torusGeo,
-            size = 0.8 + hash(wx | 0, wz | 0, 7) ** 2 * 8,
-            a = mesh(g, geo, haloMats[arg % 3], size),
-            b = mesh(g, geo, haloMats[(arg + 1) % 3], size * 0.62);
+          // lapos, forgó fény-alakzatok a padlón: 0,6× – 2,2× méret, 1–3 réteg
+          const k = [0.6, 1, 1.5, 2.2][Math.floor(hash(wx, wz, 10) * 4)],
+            base = (arg >> 1) % 6,
+            layers = nestedShape(g, wx, wz, 2 * k, glyphMats, base - (base % 3), dir, 0.15);
+          for (const { m } of layers) m.rotation.x = -Math.PI / 2;
           tick = (t) => {
-            a.rotation.set(t / 5200 + phase, t / 7400, (dir * t) / 4100);
-            b.rotation.set((-dir * t) / 3900, t / 6100 + phase, t / 4700);
+            for (const { m, speed } of layers) m.rotation.z = (speed * t) / 2400 + phase;
+          };
+        } else if (type === 'skyShape') {
+          const height = skyHeight(wx, wz),
+            k = [0.6, 1, 1.5, 2.2][Math.floor(hash(wx, wz, 10) * 4)],
+            // fent nagyobbra nőhetnek; lent nem lógnak a talajba
+            size = Math.min(k * (1.1 + (1.6 * height) / 35), height - 0.3),
+            layers = nestedShape(g, wx, wz, size, haloMats, 0, dir, 0);
+          // közel vízszintes sík (tengelyenként max. ±9,7°, együtt 14° alatt), a saját síkjában forog
+          const tiltX = (hash(wx, wz, 3115) - 0.5) * 0.34,
+            tiltY = (hash(wz, wx, 3115) - 0.5) * 0.34;
+          for (const { m } of layers) m.rotation.set(tiltX - Math.PI / 2, tiltY, phase);
+          tick = (t) => {
+            for (const { m, speed } of layers) m.rotation.z = (speed * t) / 5200 + phase;
+          };
+        } else if (type === 'spotCone') {
+          const R = (s) => hash(wx, wz, s),
+            height = spotHeight(wx, wz),
+            count = 5 + Math.floor(R(40) * 3), // 5–7 sugár
+            fan = 0.28 + R(30) * 0.1, // a legyező nyílásszöge (rad)
+            ampX = 0.12 + R(31) * 0.16,
+            ampZ = 0.12 + R(32) * 0.16,
+            speedX = 2600 + R(33) * 3200,
+            speedZ = 2600 + R(34) * 3200,
+            uv = [], pow = [], index = [], puv = [], ppow = [], pindex = [];
+          // a 0. sugár a fő (középső), a többi körülötte
+          const rays = Array.from({ length: count }, (_, i) => ({
+            tilt: i ? fan * (0.9 + R(50 + i) * 0.2) : 0,
+            around: ((i - 1) / (count - 1)) * Math.PI * 2,
+            width: i ? 0.032 : 0.048, // a sugárkúp félszögének tangense
+          }));
+          rays.forEach((ray, i) => {
+            const v0 = i * (SPOT_SEG + 1) * 2;
+            for (let j = 0; j <= SPOT_SEG; j++) {
+              uv.push(j / SPOT_SEG, 0, j / SPOT_SEG, 1);
+              pow.push(i ? 0.85 : 1.25, i ? 0.85 : 1.25);
+              const v = v0 + j * 2;
+              if (j < SPOT_SEG) index.push(v, v + 1, v + 3, v, v + 3, v + 2);
+            }
+            puv.push(-1, -1, 1, -1, 1, 1, -1, 1);
+            for (let k = 0; k < 4; k++) ppow.push(i ? 0.6 : 1);
+            const p = i * 4;
+            pindex.push(p, p + 1, p + 2, p, p + 2, p + 3);
+          });
+          const beamGeom = spotGeometry(count * (SPOT_SEG + 1) * 2, uv, pow, index, height),
+            poolGeom = spotGeometry(count * 4, puv, ppow, pindex, height);
+          mesh(g, beamGeom, beamRayMat, 1);
+          mesh(g, poolGeom, poolGainMat, 1).renderOrder = 1; // a padlóábrák után, hogy azokat is megvilágítsa
+          mesh(g, poolGeom, poolGlowMat, 1).renderOrder = 1.1;
+          const sway = new THREE.Euler(),
+            d = new THREE.Vector3(),
+            pos = beamGeom.attributes.position,
+            nor = beamGeom.attributes.normal,
+            ppos = poolGeom.attributes.position;
+          tick = (t) => {
+            sway.set(
+              ampX * Math.sin((dir * t) / speedX + phase),
+              0,
+              ampZ * Math.cos(t / speedZ + phase * 1.7),
+            );
+            const spin = (dir * t) / 9000 + phase;
+            rays.forEach((ray, i) => {
+              const a = ray.around + spin,
+                s = Math.sin(ray.tilt);
+              d.set(s * Math.cos(a), -Math.cos(ray.tilt), s * Math.sin(a)).applyEuler(sway);
+              // a sugár tengelyének metszéspontja a talajjal, a saját magasságból és dőlésből
+              const down = Math.max(0.5, -d.y),
+                px = (d.x * height) / down,
+                pz = (d.z * height) / down,
+                flat = Math.hypot(px, pz),
+                ux = flat > 1e-4 ? px / flat : 1,
+                uz = flat > 1e-4 ? pz / flat : 0,
+                rb = (ray.width * height) / down, // talajnyom: keresztirányban
+                ra = rb / down; // a dőlés irányában megnyúlik
+              for (let j = 0; j <= SPOT_SEG; j++) {
+                const f = (j / SPOT_SEG) * Math.PI * 2,
+                  c = Math.cos(f),
+                  n = Math.sin(f),
+                  x = px + ux * ra * c - uz * rb * n,
+                  z = pz + uz * ra * c + ux * rb * n,
+                  tx = -ux * ra * n - uz * rb * c,
+                  tz = -uz * ra * n + ux * rb * c,
+                  v = i * (SPOT_SEG + 1) * 2 + j * 2,
+                  nx = height * tz,
+                  ny = tx * z - tz * x,
+                  nz = -height * tx;
+                pos.setXYZ(v, 0, 0, 0);
+                pos.setXYZ(v + 1, x, -height, z);
+                nor.setXYZ(v, nx, ny, nz);
+                nor.setXYZ(v + 1, nx, ny, nz);
+              }
+              const size = i ? Math.max(1.7, rb * 2) : Math.max(2.8, rb * 2.4),
+                la = size / down,
+                y = 0.02 - height + i * 0.0005;
+              [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([qa, qb], k) =>
+                ppos.setXYZ(
+                  i * 4 + k,
+                  px + ux * la * qa - uz * size * qb,
+                  y,
+                  pz + uz * la * qa + ux * size * qb,
+                ),
+              );
+            });
+            pos.needsUpdate = nor.needsUpdate = ppos.needsUpdate = true;
           };
         } else if (type === 'domeDoor') {
           const cover = new THREE.Mesh(doorGeo, doorMat);
@@ -3094,6 +3328,99 @@
           if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
         });
       }
+      // ---------- egyetlen vándorló, piros neon XXX a kristályvilágban (csak látvány) ----------
+      const neonXXX = new THREE.Group();
+      {
+        const neon = (color, opacity, blending = THREE.AdditiveBlending) =>
+            basic(color, { transparent: true, opacity, depthWrite: false, blending, fog: false }),
+          shells = [
+            [0.04, neon(0xff3355, 0.97, THREE.NormalBlending)], // izzó mag
+            [0.085, neon(0xff3355, 0.35)],
+            [0.17, neon(0xff0026, 0.13)], // rubinpiros fényburok
+          ].map(([r, mat]) => ({
+            mat,
+            tube: shared(new THREE.CylinderGeometry(r, r, 1, 10, 1, true)),
+            cap: shared(new THREE.SphereGeometry(r, 10, 8)),
+          })),
+          up = new THREE.Vector3(0, 1, 0),
+          tube = (p, q) => {
+            const A = new THREE.Vector3(...p),
+              d = new THREE.Vector3(...q).sub(A);
+            for (const { mat, tube, cap } of shells) {
+              const m = mesh(neonXXX, tube, mat, 1, d.length(), 1);
+              m.position.copy(A).addScaledVector(d, 0.5);
+              m.quaternion.setFromUnitVectors(up, d.clone().normalize());
+              for (const end of [p, q]) mesh(neonXXX, cap, mat, 1).position.set(...end);
+            }
+          };
+        // 1 m magas, kb. 2,6 m széles; betűnként elülső és hátsó X, a végeken összekötve
+        for (const cx of [-0.94, 0, 0.94])
+          for (const [dx, dy] of [[-0.32, -0.46], [-0.32, 0.46]]) {
+            for (const z of [-0.12, 0.12]) tube([cx + dx, dy, z], [cx - dx, -dy, z]);
+            for (const k of [1, -1]) tube([cx + k * dx, k * dy, -0.12], [cx + k * dx, k * dy, 0.12]);
+          }
+        neonXXX.scale.setScalar(3); // 3 m magas, kb. 7,8 m széles, a csövek is 3× vastagabbak
+        neonXXX.visible = false;
+        scene.add(neonXXX);
+      }
+      let xxxHome = null, // a 100×100 m-es bejárt terület közepe
+        xxxReach = 1,
+        xxxCheck = 0,
+        xxxLast = 0;
+      const isCrystal = (x, z) => themes.get((Math.floor(x) >> 4) + ',' + (Math.floor(z) >> 4)) === CRYSTAL,
+        // a pont 7 m-es körzete is kristályvilág
+        xxxFits = (x, z) => [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]].every(([a, b]) => isCrystal(x + a, z + b));
+      // a játékos környékén az a 100×100-as négyzet, amely a legnagyobb részben kristályvilág
+      function findXXXHome() {
+        let best = null;
+        for (let dx = -48; dx <= 48; dx += 16)
+          for (let dz = -48; dz <= 48; dz += 16) {
+            const x = player.x + dx,
+              z = player.z + dz;
+            if (!xxxFits(x, z)) continue;
+            let score = 0;
+            for (let a = -48; a <= 48; a += 16)
+              for (let b = -48; b <= 48; b += 16) score += isCrystal(x + a, z + b) ? 1 : 0;
+            const near = Math.hypot(dx, dz);
+            if (!best || score > best.score || (score === best.score && near < best.near))
+              best = { x, z, score, near };
+          }
+        return best;
+      }
+      function updateXXX(now) {
+        const dt = Math.min(0.1, (now - xxxLast) / 1000),
+          t = now / 1000;
+        xxxLast = now;
+        if (now > xxxCheck) {
+          xxxCheck = now + 2000;
+          const lost =
+            !xxxHome ||
+            !isCrystal(xxxHome.x, xxxHome.z) ||
+            Math.hypot(player.x - xxxHome.x, player.z - xxxHome.z) > 140;
+          if (lost || xxxHome.score < 49) {
+            const found = findXXXHome();
+            if (found && (lost || found.score > xxxHome.score)) xxxHome = found;
+          }
+        }
+        neonXXX.visible = !!xxxHome && isCrystal(xxxHome.x, xxxHome.z);
+        if (!neonXXX.visible) return;
+        // hullámzó pálya: legfeljebb ±43 m a középponttól (7 m ráhagyás a 100×100 szélétől)
+        const ox = 43 * (0.68 * Math.sin(t / 19) + 0.32 * Math.sin(t / 8.3 + 2)),
+          oz = 43 * (0.68 * Math.sin(t / 23 + 1.7) + 0.32 * Math.sin(t / 9.7));
+        let fit = 1;
+        while (fit > 0 && !xxxFits(xxxHome.x + ox * fit, xxxHome.z + oz * fit)) fit -= 0.05;
+        xxxReach += (Math.max(0, fit) - xxxReach) * Math.min(1, dt * (fit < xxxReach ? 3 : 0.4));
+        neonXXX.rotation.set(t * 0.47, t * 0.71, t * 0.31);
+        neonXXX.updateMatrix();
+        // a forgó felirat aktuális függőleges félmérete (a fényburokkal együtt)
+        const e = neonXXX.matrix.elements,
+          half = Math.abs(e[1]) * 1.26 + Math.abs(e[5]) * 0.46 + Math.abs(e[9]) * 0.12 + 0.17 * 3,
+          // 2,5 és 15 m között a talaj felett
+          wave = 8.75 + 6.25 * (0.7 * Math.sin(t / 11) + 0.3 * Math.sin(t / 4.9 + 1)),
+          min = half + 0.2, // ennél lejjebb belelógna a padlóba
+          lift = (wave + min + Math.hypot(wave - min, 1)) / 2; // lágy alsó határ
+        neonXXX.position.set(xxxHome.x + ox * xxxReach, SEA + 1 + lift, xxxHome.z + oz * xxxReach);
+      }
       function updateProps(t) {
         for (const c of chunks.values()) for (const tick of c.ticks) tick(t);
       }
@@ -3951,6 +4278,7 @@
         unstick();
         player.F = standLevel(player.x, player.z);
         updateProps(now);
+        updateXXX(now);
         cloudSea.position.set(player.x, SEA - 12, player.z);
         seaTex.offset.set(player.x / 80, -player.z / 80);
         const target = player.F + 1.62;
